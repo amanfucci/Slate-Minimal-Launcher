@@ -1,0 +1,47 @@
+name: Build Slate debug preview
+
+on:
+  push:
+    branches: ['preview/shortcut-home']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Test and assemble debug APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - name: Verify and package the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
+          apks=(app/build/outputs/apk/debug/*.apk)
+          test "${#apks[@]}" -eq 1
+          mkdir -p dist
+          cp "${apks[0]}" dist/Slate-Minimal-Launcher-1.7-shortcut-preview.1-debug.apk
+          cd dist
+          "$sdk_tools/apksigner" verify --print-certs ./*.apk
+          badging=$("$sdk_tools/aapt" dump badging ./*.apk)
+          printf '%s\n' "$badging" | grep -F "package: name='com.slate.launcher.preview' versionCode='8' versionName='1.7-shortcut-preview.1'"
+          sha256sum ./*.apk > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slate-shortcut-debug
+          path: dist/
+          if-no-files-found: error

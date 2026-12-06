@@ -19,8 +19,8 @@ android {
         applicationId = "com.slate.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 8
+        versionName = "1.7"
     }
 
     signingConfigs {
@@ -40,6 +40,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-shortcut-preview.1"
+        }
+
         release {
             // findByName returns null when the signing config wasn't created (no keystore);
             // assigning null leaves the release APK unsigned for F-Droid's signing step.
