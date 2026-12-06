@@ -95,8 +95,9 @@ class ShortcutHomeSmokeTest {
 
     private fun openSettings() {
         val intent = Intent(context, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        instrumentation.startActivitySync(intent)
-        val switches = UiScrollable(UiSelector().scrollable(true))
+        context.startActivity(intent)
+        view("settingsScrollView")
+        val switches = UiScrollable(UiSelector().resourceId("$packageName:id/settingsScrollView"))
         switches.scrollIntoView(UiSelector().resourceId("$packageName:id/switchShortcutHome"))
     }
 
