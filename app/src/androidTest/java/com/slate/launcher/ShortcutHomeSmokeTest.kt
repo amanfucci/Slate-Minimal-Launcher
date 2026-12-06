@@ -26,7 +26,7 @@ class ShortcutHomeSmokeTest {
     @Test
     fun settingsShortcutsSwipeAndHome() {
         // A live seconds clock emits events more often than the shell UI dump's idle window.
-        Configurator.getInstance().waitForIdleTimeout = 200
+        Configurator.getInstance().setWaitForIdleTimeout(200)
         device.setCompressedLayoutHierarchy(false)
         context.getSharedPreferences("slate_prefs", Context.MODE_PRIVATE).edit()
             .putBoolean("onboarding_complete", true)
