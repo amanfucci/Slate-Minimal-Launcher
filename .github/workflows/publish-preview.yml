@@ -1,0 +1,45 @@
+name: Publish verified Slate shortcut preview
+on:
+  push:
+    branches: ['release-tools/slate-1.7-shortcut-preview.1']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'amanfucci/Slate-Minimal-Launcher'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BUILD_RUN: '47681756968'
+      RELEASE_COMMIT: 'b1bdc124fc21b0e3babce90e9f02ebfa17f5b603'
+      RELEASE_TAG: 'v1.7-shortcut-preview.1'
+      APK_SHA256: '2e7d6bd9a15c07d069eb9e1203b8685081725b9c1218923a18c03e18bd3771c5'
+    steps:
+      - name: Confirm exact source, CI results and draft
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq .object.sha | grep -Fx "$RELEASE_COMMIT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN" |
+            jq -e --arg sha "$RELEASE_COMMIT" '.head_sha == $sha and .conclusion == "success" and (.path | startswith(".github/workflows/debug-preview.yml"))'
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets |
+            jq -e '.isDraft and .isPrerelease and (.assets | length == 0)'
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: '47681756968'
+          name: slate-shortcut-debug
+          path: dist
+      - name: Verify the APK, attach it, and publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          test "$(cat source-commit.txt)" = "$RELEASE_COMMIT"
+          printf '%s  %s\n' "$APK_SHA256" Slate-Minimal-Launcher-1.7-shortcut-preview.1-debug.apk | sha256sum --strict -c -
+          sha256sum --strict -c SHA256SUMS.txt
+          gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" Slate-Minimal-Launcher-1.7-shortcut-preview.1-debug.apk SHA256SUMS.txt
+          gh release edit "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" --draft=false
