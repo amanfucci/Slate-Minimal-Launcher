@@ -2,6 +2,7 @@ package com.slate.launcher
 
 import android.content.Context
 import android.content.Intent
+import android.os.BatteryManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -10,7 +11,6 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiScrollable
 import androidx.test.uiautomator.UiSelector
 import androidx.test.uiautomator.Until
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,10 +50,11 @@ class ShortcutHomeSmokeTest {
         try {
             device.executeShellCommand("dumpsys battery unplug")
             device.executeShellCommand("dumpsys battery set level 57")
-            assertNotNull(device.wait(Until.findObject(By.desc("Battery at 57%")), timeout))
+            device.executeShellCommand("dumpsys battery set status ${BatteryManager.BATTERY_STATUS_DISCHARGING}")
+            expectBattery("Battery at 57%")
             device.executeShellCommand("dumpsys battery set ac 1")
-            device.executeShellCommand("dumpsys battery set status 2")
-            assertNotNull(device.wait(Until.findObject(By.desc("Charging, 57%")), timeout))
+            device.executeShellCommand("dumpsys battery set status ${BatteryManager.BATTERY_STATUS_CHARGING}")
+            expectBattery("Charging, 57%")
         } finally {
             device.executeShellCommand("dumpsys battery reset")
         }
@@ -81,6 +82,15 @@ class ShortcutHomeSmokeTest {
         view("switchShortcutHome").click()
         device.pressHome()
         view("appFlowLayout")
+    }
+
+    private fun expectBattery(description: String) {
+        val selector = By.res(packageName, "shortcutBattery").desc(description)
+        assertTrue(
+            "Expected $description. View: ${view("shortcutBattery").contentDescription}." +
+                "\nBattery service: ${device.executeShellCommand("dumpsys battery")}",
+            device.wait(Until.hasObject(selector), timeout)
+        )
     }
 
     private fun openSettings() {
