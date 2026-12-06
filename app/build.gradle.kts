@@ -19,6 +19,7 @@ android {
         applicationId = "com.slate.launcher"
         minSdk = 26
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 8
         versionName = "1.7"
     }
@@ -126,6 +127,9 @@ val copyPrivacyPolicy by tasks.registering(Copy::class) {
 tasks.named("preBuild").configure { dependsOn(copyPrivacyPolicy) }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation(libs.junit)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
