@@ -17,8 +17,12 @@ def shell(*args):
 
 
 def ui():
-    shell('uiautomator', 'dump', '/sdcard/slate-smoke.xml')
-    return ET.fromstring(adb('exec-out', 'cat', '/sdcard/slate-smoke.xml'))
+    path = '/sdcard/slate-smoke.xml'
+    for _ in range(3):
+        shell('rm', '-f', path)
+        if 'dumped to' in shell('uiautomator', 'dump', path):
+            return ET.fromstring(adb('exec-out', 'cat', path))
+    raise AssertionError('The emulator did not produce a fresh accessibility tree.')
 
 
 def wait_node(**attributes):
@@ -68,10 +72,11 @@ def seed_emulator():
     <boolean name="onboarding_complete" value="true" />
     <int name="guided_tour_version_seen" value="1" />
     <int name="guided_tour_step_index" value="-1" />
-    <boolean name="shortcut_home_enabled" value="true" />
     </map>"""
     shell('run-as', PACKAGE, 'mkdir', '-p', 'shared_prefs')
     adb('shell', '-T', f"run-as {PACKAGE} sh -c 'cat > shared_prefs/slate_prefs.xml'", data=settings)
+    device = b'<map><boolean name="shortcut_home_enabled" value="true" /></map>'
+    adb('shell', '-T', f"run-as {PACKAGE} sh -c 'cat > shared_prefs/slate_device_prefs.xml'", data=device)
     shell('cmd', 'package', 'set-home-activity', COMPONENT)
     home()
 
