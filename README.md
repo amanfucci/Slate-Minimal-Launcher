@@ -15,6 +15,10 @@ Long-press an app in the library and choose **Add to shortcut home**. Long-press
 The page shows the time, date, and an animated battery ring. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
 
 
+## Inline library folders
+
+Turn on **Expand folders inline** in Slate Settings to show a folder’s apps below its name in the library. Tap its disclosure arrow again or press Back to collapse it. Search results still open a focused folder view. With the toggle off, library folders keep opening a focused folder view.
+
 ## Screenshots
 
 <table align="center" width="100%">

@@ -499,6 +499,7 @@ class SettingsActivity : AppCompatActivity() {
             findViewById(R.id.switchSearchOnHome),
             findViewById(R.id.switchHideStatusBar),
             findViewById(R.id.switchShortcutHome),
+            findViewById(R.id.switchInlineFolders),
             findViewById(R.id.switchSortByUsage),
             findViewById(R.id.switchLockOrientation),
             findViewById(R.id.switchNotifColor),
@@ -2334,6 +2335,11 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialSwitch>(R.id.switchShortcutHome).apply {
             isChecked = prefs.shortcutHomeEnabled
             setOnCheckedChangeListener { _, checked -> prefs.shortcutHomeEnabled = checked }
+        }
+
+        findViewById<MaterialSwitch>(R.id.switchInlineFolders).apply {
+            isChecked = prefs.inlineFolders
+            setOnCheckedChangeListener { _, checked -> prefs.inlineFolders = checked }
         }
 
         // Sort by usage - also gates Alphabetical fast scroll (see refreshAlphaFastScrollGate
