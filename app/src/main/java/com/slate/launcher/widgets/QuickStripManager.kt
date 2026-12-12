@@ -16,6 +16,7 @@ import com.slate.launcher.MainActivity.Companion.isColorLight
 import com.slate.launcher.MainActivity.Companion.parseColorSafe
 import com.slate.launcher.PreferencesManager
 import com.slate.launcher.Typography
+import com.slate.launcher.shortcuts.PinnedShortcut
 import com.slate.launcher.shortcuts.PinnedShortcutStore
 
 /**
@@ -36,7 +37,8 @@ class QuickStripManager(
      * detector so swipes that start on the strip fire the user's configured gestures instead of
      * dying on the chrome. May be null in non-fragment contexts (tests, previews).
      */
-    private val touchForwarder: ((MotionEvent) -> Unit)? = null
+    private val touchForwarder: ((MotionEvent) -> Unit)? = null,
+    private val launchPinnedShortcut: ((PinnedShortcut) -> Unit)? = null,
 ) {
 
     private val context: Context = container.context
@@ -204,7 +206,13 @@ class QuickStripManager(
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                runCatching { widget.onTap(context) }
+                runCatching {
+                    if (widget is ShortcutQuickWidget && launchPinnedShortcut != null) {
+                        launchPinnedShortcut.invoke(widget.shortcut)
+                    } else {
+                        widget.onTap(context)
+                    }
+                }
             }
             // Forward all touches to the host fragment's gesture detector. Returning false from
             // the touch listener lets the TextView's own onTouchEvent process click/long-click

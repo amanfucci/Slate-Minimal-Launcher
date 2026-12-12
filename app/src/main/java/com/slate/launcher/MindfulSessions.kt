@@ -24,9 +24,13 @@ internal data class MindfulSession(
 internal object MindfulSessions {
     private val handler = Handler(Looper.getMainLooper())
     private var callback: Runnable? = null
+    private var scheduledDeadline: Long? = null
+    private var scheduleInitialized = false
+    private var processOnlySessions: List<MindfulSession> = emptyList()
 
     fun start(context: Context, target: MindfulTarget, minutes: Int) {
         val app = context.applicationContext
+        reconcile(app)
         val now = SystemClock.elapsedRealtime()
         val session = MindfulSession(target.appKey, now, now + minutes * 60_000L, UUID.randomUUID().toString())
         val pending = load(app).filterNot { it.appKey == target.appKey } + session
@@ -69,6 +73,9 @@ internal object MindfulSessions {
     }
 
     private fun schedule(context: Context, deadline: Long?) {
+        if (scheduleInitialized && scheduledDeadline == deadline) return
+        scheduleInitialized = true
+        scheduledDeadline = deadline
         callback?.let(handler::removeCallbacks)
         callback = null
         val manager = context.getSystemService(AlarmManager::class.java)
@@ -83,18 +90,25 @@ internal object MindfulSessions {
         callback = Runnable { reconcile(context) }.also {
             handler.postDelayed(it, (deadline - SystemClock.elapsedRealtime()).coerceAtLeast(0))
         }
-        manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarm)
+        if (bootCount(context) != null) {
+            manager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline, alarm)
+        }
     }
 
-    private fun bootCount(context: Context) =
-        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    private fun bootCount(context: Context): Int? =
+        runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT) }
+            .getOrNull()?.takeIf { it >= 0 }
 
     private fun store(context: Context) =
         context.getSharedPreferences("mindful_sessions", Context.MODE_PRIVATE)
 
     private fun load(context: Context): List<MindfulSession> {
+        val boot = bootCount(context) ?: return processOnlySessions
         val prefs = store(context)
-        if (prefs.getInt("boot", -2) != bootCount(context)) return emptyList()
+        if (prefs.getInt("boot", -1) != boot) {
+            if (prefs.contains("pending")) prefs.edit().clear().apply()
+            return emptyList()
+        }
         return runCatching {
             val rows = JSONArray(prefs.getString("pending", "[]"))
             List(rows.length()) { index ->
@@ -108,6 +122,13 @@ internal object MindfulSessions {
     }
 
     private fun save(context: Context, sessions: List<MindfulSession>) {
+        val boot = bootCount(context)
+        if (boot == null) {
+            processOnlySessions = sessions
+            return
+        }
+        val preferences = store(context)
+        if (sessions.isEmpty() && !preferences.contains("pending")) return
         val rows = JSONArray()
         for (session in sessions) {
             rows.put(
@@ -115,7 +136,7 @@ internal object MindfulSessions {
                     .put("deadline", session.deadlineElapsedMs).put("id", session.id)
             )
         }
-        store(context).edit().putInt("boot", bootCount(context)).putString("pending", rows.toString()).commit()
+        preferences.edit().putInt("boot", boot).putString("pending", rows.toString()).commit()
     }
 }
 

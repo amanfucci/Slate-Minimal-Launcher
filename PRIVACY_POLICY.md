@@ -26,6 +26,12 @@ When the "Apply to lockscreen" toggle is enabled in Settings, Slate writes a sol
 
 Slate requests permission to read active notifications solely to highlight app labels when a notification is pending. Notification content (title, text, sender) is never read, stored, or transmitted - only the package name of the app that posted the notification is used.
 
+## In-app time reminder
+
+If you enable the reminder, Slate stores the app identifiers you select, their local Android profile identifiers when needed, and pending session deadlines on this device. These entries are excluded from Slate backups. Session timing begins when Slate hands off an approved app launch and measures elapsed time. Slate does not query usage history or read activity within the launched app.
+
+The reminder uses Android notification posting permission on Android 13 and later. This permission is separate from notification listener access. Reminder notifications contain a generic expiry message without an app or profile name. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission)
+
 ## Accessibility service
 
 Slate requests accessibility service permission solely to perform the screen lock action when the user assigns it to a double-tap or swipe gesture. The service does not observe, record, or transmit any on-screen content or user interactions.
