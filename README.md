@@ -88,6 +88,14 @@ Slate removes all of that. It presents your apps as plain text - the same way a 
 
 ---
 
+## Mindful launch delay
+
+In Slate Settings, open **In-app time reminder** and enable **Mindful launch delay** to add a confirmation countdown before opening a selected app. **Launch delay duration** starts at 5 seconds and offers delays from 0 to 60 seconds. Turn the switch off or choose 0 seconds to go straight to the session duration picker.
+
+The progress bar fills as the countdown runs. Once it finishes, choose 5, 10, or 15 minutes to open the app. **Close**, Android Back, or tapping outside either prompt cancels the launch.
+
+---
+
 ## Privacy
 
 Slate does not collect, transmit, or share any data. There is no analytics, no crash reporting, and no network activity of any kind.
