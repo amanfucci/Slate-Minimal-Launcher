@@ -86,6 +86,14 @@ Slate removes all of that. It presents your apps as plain text - the same way a 
 - Export and import all settings as a JSON backup. Hidden-apps list, PIN hash, and biometric setting are omitted by default - opt in via Settings → Backup → "Include hidden apps in backups". On import, the backup's PIN is verified in-memory before any hidden-apps data is written; three wrong PIN attempts refuse the entire import
 - Import settings during onboarding for returning users
 
+### In-app time reminder
+
+Open **Settings → In-app time reminder**, turn it on, and select the apps to prompt for. Long-press an app in the library or Shortcut Home to change the same app selection. The timer starts after you pick **5**, **10**, or **15 minutes** and Android accepts the launch. **Close**, Back, or tapping outside cancels the launch.
+
+**Only remind** posts a reminder at the end of the selected time. The timer measures elapsed time and keeps running if you switch apps. Android notification permission and the reminder channel must be enabled. Android can delay notifications while the device is idle or Slate is restricted, and restarting the device clears pending sessions. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) · [Android alarm timing](https://developer.android.com/develop/background-work/services/alarms/schedule)
+
+Reminders apply to launches from Slate surfaces that identify the target app, including the library, Shortcut Home, app gestures and pinned app shortcuts. System dialer, camera, contact and widget actions can open Android-selected handlers and do not start a reminder. Android may present a prompt to resume a quiet work profile before it opens the app. Slate starts no timer for that handoff. [Android LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps)
+
 ---
 
 ## Privacy
@@ -101,6 +109,7 @@ The app requests only the permissions it actively uses:
 - `QUERY_ALL_PACKAGES` - required on Android 11+ to enumerate all installed apps so they appear in the launcher
 - `REQUEST_DELETE_PACKAGES` - opens the system uninstall confirmation dialog when you choose to uninstall an app from the long-press menu
 - `BIND_ACCESSIBILITY_SERVICE` - declared by the optional accessibility service used solely to lock the screen on double-tap; grants no ability to read screen content or monitor usage
+- `POST_NOTIFICATIONS` - allows Slate to post end-of-session reminders. Android 13 and later prompt when you enable In-app time reminder.
 - `BIND_NOTIFICATION_LISTENER_SERVICE` - declared by the optional notification listener used solely to know which apps have a pending notification, enabling the notification highlight color feature; notification content is never read or stored
 - `SET_WALLPAPER` - used only when the "Apply to lockscreen" toggle is enabled, to set a solid-color wallpaper on the lock screen matching the launcher's background color; never triggered without explicit user action
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` - used only to show a system dialog asking you to exempt Slate from battery optimization, so features like notification highlight and double-tap to lock continue working reliably in the background; only triggered when you tap "Fix this" on the battery restriction warning banner
