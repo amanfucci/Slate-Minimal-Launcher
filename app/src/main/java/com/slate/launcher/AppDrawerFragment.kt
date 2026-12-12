@@ -78,6 +78,8 @@ class AppDrawerFragment : Fragment() {
     private lateinit var fastScroll: AlphaFastScroll
     private lateinit var fastScrollBubble: TextView
     private lateinit var stripDivider: View
+    private lateinit var customizeFooter: View
+    private lateinit var customizeButton: TextView
     private lateinit var prefs: PreferencesManager
     private lateinit var repository: AppRepository
     private var quickStrip: QuickStripManager? = null
@@ -171,6 +173,13 @@ class AppDrawerFragment : Fragment() {
         fastScroll = view.findViewById(R.id.fastScroll)
         fastScrollBubble = view.findViewById(R.id.fastScrollBubble)
         stripDivider = view.findViewById(R.id.stripDivider)
+        customizeFooter = view.findViewById(R.id.libraryCustomizeFooter)
+        customizeButton = view.findViewById(R.id.libraryCustomizeButton)
+        customizeButton.setOnClickListener { openSettingsWithPin() }
+        customizeButton.setOnTouchListener { _, event ->
+            forwardShortcutTouch(true, event)
+            false
+        }
         selectionBar = view.findViewById(R.id.selectionBar)
         selectionCount = view.findViewById(R.id.selectionCount)
         view.findViewById<View>(R.id.selectionActions).setOnClickListener { showSelectionMenu() }
@@ -372,6 +381,7 @@ class AppDrawerFragment : Fragment() {
             // strip suppression. In practice every IME show/hide transitions bottomInset (because
             // bottomInset = max(imeBottom, navBottom)), so the existing bottom-inset trigger
             // covers every real device; the field write here keeps that trigger's view consistent.
+            val imeWasVisible = isImeVisible
             isImeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             if (!isImeVisible && isSearchOpen && !prefs.showSearchBarOnHome) {
                 dismissSearchBar()
@@ -385,10 +395,6 @@ class AppDrawerFragment : Fragment() {
             val newStatusBarHeight = insets.getInsets(
                 WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
             ).top
-            if (newStatusBarHeight != statusBarHeight) {
-                statusBarHeight = newStatusBarHeight
-                applyChromeLayout()
-            }
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             // Same cutout-union treatment at the bottom - handles the (rare) bottom display
             // cutout. The nav-bar inset is what this evaluates to on almost every device.
@@ -396,13 +402,16 @@ class AppDrawerFragment : Fragment() {
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
             ).bottom
             val newBottomInset = maxOf(imeBottom, navBottom)
-            if (newBottomInset != bottomInset) {
-                bottomInset = newBottomInset
-                applyChromeLayout()
-            }
-            shortcutInsets = insets.getInsets(
+            val newShortcutInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val chromeChanged = newStatusBarHeight != statusBarHeight ||
+                newBottomInset != bottomInset || newShortcutInsets != shortcutInsets ||
+                imeWasVisible != isImeVisible
+            statusBarHeight = newStatusBarHeight
+            bottomInset = newBottomInset
+            shortcutInsets = newShortcutInsets
+            if (chromeChanged) applyChromeLayout()
             shortcutHome.setInsets(shortcutInsets)
             ViewCompat.onApplyWindowInsets(v, insets)
         }
@@ -623,7 +632,13 @@ class AppDrawerFragment : Fragment() {
         // it when the strip is at top, above it when the strip is at bottom. The strip itself
         // remains the absolute screen-edge child, so inset routing (below) is unchanged for the
         // strip/search/frame siblings; the divider never becomes the edge child.
-        val orderedChildren: List<View> = when {
+        customizeFooter.visibility =
+            if (isImeVisible || searchHidesStrip || isSelecting) View.GONE else View.VISIBLE
+        customizeButton.setTextColor(
+            if (isColorLight(parseColorSafe(prefs.backgroundColor))) Color.BLACK else Color.WHITE
+        )
+
+        val orderedChildren: List<View> = (when {
             !searchAtBottom && stripAtBottom  ->
                 listOf(searchContainer, frameLayout, selectionBar, stripDivider, stripContainer)
             !searchAtBottom && !stripAtBottom ->
@@ -634,7 +649,7 @@ class AppDrawerFragment : Fragment() {
             else                              ->
                 // Both at bottom: strip is the absolute edge, divider just inside it.
                 listOf(frameLayout, selectionBar, searchContainer, stripDivider, stripContainer)
-        }
+        }) + customizeFooter
 
         // Re-arrange only if the order actually changed, to avoid superfluous removeAllViews on
         // every onResume / inset callback.
@@ -683,6 +698,12 @@ class AppDrawerFragment : Fragment() {
             if (bottomEdge === frameLayout) bottomInset else 0
         )
         selectionBar.setPadding(0, 0, 0, if (bottomEdge === selectionBar) bottomInset else 0)
+        customizeFooter.setPadding(
+            shortcutInsets.left,
+            0,
+            shortcutInsets.right,
+            if (bottomEdge === customizeFooter) bottomInset else 0
+        )
         replacedStripHeight = if (stripWanted && selectionHidesStrip) {
             hiddenStripHeight(stripContainer, root.width, stripVPad)
         } else 0
@@ -1147,16 +1168,7 @@ class AppDrawerFragment : Fragment() {
             is GestureAction.OpenNotifications -> { expandNotificationsPanel(); true }
             is GestureAction.LockScreen        -> { lockScreen(); true }
             is GestureAction.OpenSettings      -> {
-                AuthGate.authenticatePinOnly(
-                    activity = requireActivity(),
-                    prefs = prefs,
-                    pinManager = PinManager(prefs),
-                    enabled = prefs.lockLongPressMenusEnabled,
-                    title = getString(R.string.settings_title),
-                    onSuccess = {
-                        startActivity(Intent(requireContext(), SettingsActivity::class.java))
-                    }
-                )
+                openSettingsWithPin()
                 true
             }
             is GestureAction.ToggleWifi        -> { toggleWifi(); true }
@@ -3394,7 +3406,7 @@ class AppDrawerFragment : Fragment() {
             bgColor = prefs.backgroundColor
         ) { index, _ ->
             when (index) {
-                0 -> startActivity(Intent(requireContext(), SettingsActivity::class.java))
+                0 -> openSettings()
                 1 -> AuthGate.authenticate(
                     activity = requireActivity(),
                     prefs = prefs,
@@ -3405,6 +3417,21 @@ class AppDrawerFragment : Fragment() {
                 2 -> showFaqDialog()
             }
         }.show()
+    }
+
+    private fun openSettingsWithPin() {
+        AuthGate.authenticatePinOnly(
+            activity = requireActivity(),
+            prefs = prefs,
+            pinManager = PinManager(prefs),
+            enabled = prefs.lockLongPressMenusEnabled,
+            title = getString(R.string.settings_title),
+            onSuccess = ::openSettings
+        )
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(requireContext(), SettingsActivity::class.java))
     }
 
     private fun showFaqDialog() {

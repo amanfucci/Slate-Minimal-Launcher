@@ -27,6 +27,8 @@ Turn on **Expand folders inline** in Slate Settings to show a folder’s apps be
 
 Turn on **High-contrast separators** in Slate Settings to draw lines between library rows. In Flow mode the lines sit between wrapped lines of apps. The alphabetical rail uses smaller labels with the same touch area.
 
+Tap **Customize** at the bottom of the app library to open Slate Settings. If the long-press menu lock is enabled, Slate asks for your PIN first.
+
 ## Screenshots
 
 <table align="center" width="100%">
