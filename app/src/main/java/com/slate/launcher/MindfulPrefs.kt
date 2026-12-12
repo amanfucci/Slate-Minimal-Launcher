@@ -11,6 +11,7 @@ internal data class MindfulTarget(
 internal enum class MindfulExpiryPolicy {
     MINDFUL_EXTENSION,
     ONLY_REMIND,
+    EXIT_AND_BLOCK,
 }
 
 internal class MindfulPrefs(context: Context) {
@@ -23,6 +24,7 @@ internal class MindfulPrefs(context: Context) {
             if (!value) {
                 MindfulSessions.clear(context.applicationContext)
                 MindfulExtension.invalidateAll(context)
+                MindfulCooldowns(context).clear()
             }
         }
 
@@ -47,6 +49,10 @@ internal class MindfulPrefs(context: Context) {
         get() = store.getInt("launch_delay_seconds", 5).coerceIn(0, 60)
         set(value) = store.edit().putInt("launch_delay_seconds", value.coerceIn(0, 60)).apply()
 
+    var cooldownMinutes: Int
+        get() = store.getInt("cooldown_minutes", 5).coerceAtLeast(1)
+        set(value) = store.edit().putInt("cooldown_minutes", value).apply()
+
     fun appliesTo(target: MindfulTarget): Boolean =
         target.appKey in store.getStringSet("apps", emptySet()).orEmpty()
 
@@ -57,6 +63,7 @@ internal class MindfulPrefs(context: Context) {
         if (!enabled) {
             MindfulExtension.invalidate(context, target.appKey)
             MindfulSessions.cancel(context.applicationContext, target.appKey)
+            MindfulCooldowns(context).clear(target.appKey)
         }
     }
 

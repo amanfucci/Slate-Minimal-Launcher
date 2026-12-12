@@ -108,6 +108,12 @@ When Slate is in the background, tap **Choose more time** on the reminder notifi
 
 ---
 
+## Exit and block when app time is over
+
+Choose **Exit and block for 5 min** under **Customize → In-app time reminder → When time is over**. Edit the block duration to change the default. After a timed session ends, Slate blocks reopening that app through the launcher until the cooldown expires. Personal and work copies have separate cooldowns. Choose **Go Back**, press Back, or tap outside the block notice to dismiss it.
+
+When Slate Home already has focus, expiry returns to its starting page. While another app is in front, tap the **App time is up** notification to return to Slate. If you turn off notifications during an active session, use Android Home or reopen Slate yourself. Manage notification access in **In-app time reminder** settings. The cooldown still applies to Slate launches. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) · [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
+
 ## Privacy
 
 Slate does not collect, transmit, or share any data. There is no analytics, no crash reporting, and no network activity of any kind.

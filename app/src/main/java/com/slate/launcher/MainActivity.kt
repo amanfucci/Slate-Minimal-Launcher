@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import java.lang.ref.WeakReference
 
 class MainActivity : AppCompatActivity() {
 
@@ -83,6 +85,15 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            focusedLauncher = WeakReference(this)
+        } else if (focusedLauncher?.get() === this) {
+            focusedLauncher = null
+        }
+    }
+
     override fun onDestroy() {
         // Prevent android.view.WindowLeaked if a tour dialog is showing during config change.
         GuidedTourManager.dismissActive()
@@ -122,6 +133,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private var focusedLauncher: WeakReference<MainActivity>? = null
+
+        internal fun returnToHomeIfFocused(): Boolean {
+            val activity = focusedLauncher?.get() ?: return false
+            if (!activity.hasWindowFocus() || activity.lifecycle.currentState != Lifecycle.State.RESUMED) return false
+            val drawer = activity.supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment
+            return drawer?.returnToLauncherHome() == true
+        }
+
         fun parseColorSafe(hex: String, fallback: Int = Color.BLACK): Int = try {
             Color.parseColor(hex)
         } catch (_: Exception) {
