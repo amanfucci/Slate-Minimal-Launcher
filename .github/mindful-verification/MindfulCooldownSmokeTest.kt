@@ -8,6 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.regex.Pattern
 import android.content.Context
 import android.os.SystemClock
 
@@ -41,10 +42,10 @@ class MindfulCooldownSmokeTest : MindfulSmokeFixture() {
         device.openNotification()
         find(By.text("App time is up")).click()
         find(By.res(launcherPackage, "appFlowLayout"))
-        val blocked = By.text("App is blocked for 7 minutes")
+        val blocked = By.text(Pattern.compile("App is blocked for 7 minutes", Pattern.CASE_INSENSITIVE))
         findLibraryApp(appLabel).click()
         find(blocked)
-        find(By.text("Go Back")).click()
+        find(By.text(Pattern.compile("Go Back", Pattern.CASE_INSENSITIVE))).click()
         assertTrue(device.wait(Until.gone(blocked), timeout))
         assertEquals(launcherPackage, device.currentPackageName)
 
