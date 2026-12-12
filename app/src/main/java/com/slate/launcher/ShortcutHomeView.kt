@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.text.TextUtils
+import android.view.DragEvent
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -23,12 +24,14 @@ import android.widget.ScrollView
 import android.widget.TextClock
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.graphics.Insets
 import com.slate.launcher.MainActivity.Companion.parseColorSafe
 import kotlin.math.roundToInt
 
 internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
     private val page = LayoutInflater.from(context).inflate(R.layout.view_shortcut_home, this)
+    private val circle = page.findViewById<View>(R.id.shortcutCircle)
     private val clock = page.findViewById<TextClock>(R.id.shortcutClock)
     private val date = page.findViewById<TextClock>(R.id.shortcutDate)
     private val battery = page.findViewById<ShortcutBatteryRing>(R.id.shortcutBattery)
@@ -39,6 +42,22 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
     private val library = page.findViewById<TextView>(R.id.shortcutLibrary)
     private val camera = page.findViewById<ImageButton>(R.id.shortcutCamera)
     private var watchingBattery = false
+    private var reordering = false
+    private var dragScrollStep = 0
+    private val dragScroll = object : Runnable {
+        override fun run() {
+            if (dragScrollStep == 0) return
+            scroll.scrollBy(0, dragScrollStep)
+            scroll.postOnAnimation(this)
+        }
+    }
+
+    private fun setDragScroll(step: Int) {
+        if (step == dragScrollStep) return
+        dragScrollStep = step
+        scroll.removeCallbacks(dragScroll)
+        if (step != 0) scroll.postOnAnimation(dragScroll)
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -64,7 +83,9 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         touch: (Boolean, MotionEvent) -> Unit,
         showLibrary: () -> Unit,
         openDialer: () -> Unit,
-        openCamera: () -> Unit
+        openCamera: () -> Unit,
+        openCircle: () -> Unit,
+        configureCircle: () -> Unit
     ) {
         fun bind(view: View, action: () -> Unit) {
             view.setOnClickListener { action() }
@@ -74,7 +95,17 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         bind(empty, showLibrary)
         bind(dialer, openDialer)
         bind(camera, openCamera)
+        bind(circle, openCircle)
+        circle.setOnLongClickListener { configureCircle(); true }
         scroll.setOnTouchListener { _, event -> touch(false, event); false }
+    }
+
+    fun updateCircleTarget(label: String?) {
+        circle.contentDescription = if (label == null) {
+            context.getString(R.string.shortcut_circle_unassigned)
+        } else {
+            context.getString(R.string.shortcut_circle_assigned, label)
+        }
     }
 
     val contentScrollY: Int get() = scroll.scrollY
@@ -88,9 +119,14 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         prefs: PreferencesManager,
         typeface: Typeface,
         touch: (Boolean, MotionEvent) -> Unit,
+        appTextSize: (AppInfo) -> Float,
         openApp: (AppInfo) -> Unit,
-        openMenu: (AppInfo) -> Unit
+        openMenu: (AppInfo) -> Unit,
+        reorder: Boolean = false,
+        moveShortcut: (String, String) -> Unit = { _, _ -> }
     ) {
+        reordering = reorder
+        library.setText(if (reordering) R.string.shortcut_reorder_done else R.string.shortcut_home_library)
         val foreground = parseColorSafe(prefs.appTextColor, Color.WHITE)
         listOf(clock, date, empty, library).forEach {
             it.setTextColor(foreground)
@@ -101,11 +137,11 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         battery.setRingColor(foreground)
         empty.visibility = if (apps.isEmpty()) VISIBLE else GONE
         shortcuts.removeAllViews()
-        apps.forEach { app ->
+        apps.forEachIndexed { index, app ->
             val customColor = prefs.getAppTextColor(app.key)?.let { parseColorSafe(it, foreground) }
             shortcuts.addView(TextView(context).apply {
                 text = app.displayLabel(prefs.workMarkerStyle)
-                textSize = prefs.minFontSize.toFloat()
+                textSize = appTextSize(app)
                 setTextColor(customColor ?: foreground)
                 this.typeface = typeface
                 maxLines = 1
@@ -113,11 +149,67 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
                 minHeight = (48 * resources.displayMetrics.density).roundToInt()
                 gravity = Gravity.CENTER_VERTICAL or Gravity.START
                 alpha = if (app.profile?.quiet == true) 0.5f else 1f
-                setOnClickListener { openApp(app) }
-                setOnLongClickListener { openMenu(app); true }
-                setOnTouchListener { _, event -> touch(true, event); false }
+                if (reordering) {
+                    setOnLongClickListener {
+                        startDragAndDrop(null, View.DragShadowBuilder(this), app.homeShortcutKey, 0)
+                    }
+                    apps.getOrNull(index - 1)?.let { previous ->
+                        ViewCompat.addAccessibilityAction(this, context.getString(R.string.shortcut_move_up)) { _, _ ->
+                            moveShortcut(app.homeShortcutKey, previous.homeShortcutKey)
+                            true
+                        }
+                    }
+                    apps.getOrNull(index + 1)?.let { next ->
+                        ViewCompat.addAccessibilityAction(this, context.getString(R.string.shortcut_move_down)) { _, _ ->
+                            moveShortcut(app.homeShortcutKey, next.homeShortcutKey)
+                            true
+                        }
+                    }
+                } else {
+                    setOnClickListener { openApp(app) }
+                    setOnLongClickListener { openMenu(app); true }
+                    setOnTouchListener { _, event -> touch(true, event); false }
+                }
             })
         }
+
+        scroll.setOnDragListener { _, event ->
+            val key = event.localState as? String
+            when (event.action) {
+                DragEvent.ACTION_DRAG_STARTED -> reordering && key != null && apps.any { it.homeShortcutKey == key }
+                DragEvent.ACTION_DRAG_LOCATION -> {
+                    val density = resources.displayMetrics.density
+                    val edge = 48 * density
+                    val speed = (6 * density).roundToInt()
+                    setDragScroll(when {
+                        event.y < edge -> -speed
+                        event.y > scroll.height - edge -> speed
+                        else -> 0
+                    })
+                    true
+                }
+                DragEvent.ACTION_DROP -> {
+                    setDragScroll(0)
+                    if (!reordering || key == null) return@setOnDragListener false
+                    val scrollPosition = IntArray(2).also(scroll::getLocationOnScreen)
+                    val shortcutPosition = IntArray(2).also(shortcuts::getLocationOnScreen)
+                    val rowY = event.y + scrollPosition[1] - shortcutPosition[1]
+                    val target = apps.indices.firstOrNull { index ->
+                        val child = shortcuts.getChildAt(index)
+                        rowY >= child.top && rowY < child.bottom
+                    }?.let { apps[it].homeShortcutKey } ?: return@setOnDragListener false
+                    // Finish dispatch before refreshing rows.
+                    post { if (reordering) moveShortcut(key, target) }
+                    true
+                }
+                DragEvent.ACTION_DRAG_EXITED, DragEvent.ACTION_DRAG_ENDED -> {
+                    setDragScroll(0)
+                    true
+                }
+                else -> true
+            }
+        }
+        if (!reordering) setDragScroll(0)
     }
 
     fun setBatteryUpdates(enabled: Boolean) {
@@ -135,6 +227,7 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        setDragScroll(0)
         setBatteryUpdates(false)
         super.onDetachedFromWindow()
     }

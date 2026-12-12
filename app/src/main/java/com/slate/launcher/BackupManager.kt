@@ -82,9 +82,65 @@ class BackupManager(private val prefs: PreferencesManager) {
         return out
     }
 
+    /** A portable shortcut is a personal-profile launcher component. */
+    private fun isPortableHomeShortcut(key: String, hidden: Set<String>): Boolean {
+        val app = key.substringBefore('/')
+        val activity = key.substringAfter('/', "")
+        return app.isNotBlank() && '@' !in app && app !in hidden &&
+            activity.isNotBlank() && '/' !in activity &&
+            key.none { it.isWhitespace() || it.isISOControl() }
+    }
+
+    private fun parseShortcutHome(root: JSONObject): JSONObject? {
+        if (!root.has("shortcutHome")) return null
+        val section = root.getJSONObject("shortcutHome")
+        if (section.has("enabled")) require(section.get("enabled") is Boolean)
+        section.opt("apps")?.let { value ->
+            require(value is JSONArray)
+            (0 until value.length()).forEach { require(value.get(it) is String) }
+        }
+        if (section.has("circleApp") && !section.isNull("circleApp")) {
+            require(section.get("circleApp") is String)
+        }
+        return section
+    }
+
+    private fun restoreShortcutHome(section: JSONObject, incomingHidden: Set<String>) {
+        val hidden = prefs.hiddenApps + incomingHidden
+        section.optJSONArray("apps")?.let { apps ->
+            val portable = (0 until apps.length()).map(apps::getString)
+                .filter { isPortableHomeShortcut(it, hidden) }
+            val localOnly = prefs.shortcutHomeApps.filterNot { isPortableHomeShortcut(it, hidden) }
+            prefs.shortcutHomeApps = (portable + localOnly).distinct()
+        }
+        if (section.has("circleApp")) {
+            val current = prefs.shortcutCircleApp
+            if (current == null || isPortableHomeShortcut(current, hidden)) {
+                if (section.isNull("circleApp")) {
+                    prefs.shortcutCircleApp = null
+                } else {
+                    val restored = section.getString("circleApp")
+                    if (isPortableHomeShortcut(restored, hidden)) prefs.shortcutCircleApp = restored
+                }
+            }
+        }
+        if (section.has("enabled")) prefs.shortcutHomeEnabled = section.getBoolean("enabled")
+    }
+
     fun toJson(): String {
         val root = JSONObject()
         root.put("version", 1)
+        val hidden = prefs.hiddenApps
+        val circle = prefs.shortcutCircleApp
+        root.put("shortcutHome", JSONObject().apply {
+            put("enabled", prefs.shortcutHomeEnabled)
+            put("apps", JSONArray(prefs.shortcutHomeApps.filter { isPortableHomeShortcut(it, hidden) }))
+            if (circle == null) {
+                put("circleApp", JSONObject.NULL)
+            } else if (isPortableHomeShortcut(circle, hidden)) {
+                put("circleApp", circle)
+            }
+        })
 
         // Display
         root.put("minFontSize", prefs.minFontSize)
@@ -233,6 +289,7 @@ class BackupManager(private val prefs: PreferencesManager) {
         if (root.optInt("version", 0) < 1) {
             throw UnsupportedVersionException()
         }
+        parseShortcutHome(root)
 
         // Detect a structurally-complete private bundle. Anything less than all-three-PIN-
         // fields-present-and-non-empty causes us to drop the private half entirely. This
@@ -274,6 +331,9 @@ class BackupManager(private val prefs: PreferencesManager) {
         // Deliberately the FIRST statement: several optString calls below can throw on a
         // hand-edited file, and this must still have run if the import dies partway.
         prefs.keepHiddenAppsInRecents = false
+        parseShortcutHome(root)?.let { section ->
+            restoreShortcutHome(section, contents.privateBundle?.hiddenApps.orEmpty())
+        }
 
         // Deliberately NOT reset here, and the contrast with the line above is the point:
         //  - showWorkApps is an ordinary display preference; resetting it would silently
