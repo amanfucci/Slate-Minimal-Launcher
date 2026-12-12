@@ -94,9 +94,7 @@ Open **Settings → In-app time reminder**, turn it on, and select the apps to p
 
 Reminders apply to launches from Slate surfaces that identify the target app, including the library, Shortcut Home, app gestures and pinned app shortcuts. System dialer, camera, contact and widget actions can open Android-selected handlers and do not start a reminder. Android may present a prompt to resume a quiet work profile before it opens the app. Slate starts no timer for that handoff. [Android LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps)
 
----
-
-## Mindful launch delay
+### Mindful launch delay
 
 In Slate Settings, open **In-app time reminder** and enable **Mindful launch delay** to add a confirmation countdown before opening a selected app. **Launch delay duration** starts at 5 seconds and offers delays from 0 to 60 seconds. Turn the switch off or choose 0 seconds to go straight to the session duration picker.
 
