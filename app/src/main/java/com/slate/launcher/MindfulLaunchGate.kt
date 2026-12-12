@@ -24,26 +24,51 @@ internal object MindfulLaunchGate {
     /** A true result means Slate handled the gesture, including showing a prompt or notice. */
     fun request(activity: FragmentActivity, target: MindfulTarget, launch: () -> Boolean): Boolean {
         if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
-        if (activeDialogs[activity]?.isShowing == true) return true
+        if (hasPrompt(activity)) return true
         val prefs = MindfulPrefs(activity)
         if (prefs.active) MindfulSessions.reconcile(activity)
         if (!prefs.active || !prefs.appliesTo(target)) return launch()
 
         if (!MindfulNotifier.isAvailable(activity)) {
-            val dialog = AlertDialog.Builder(activity)
-                .setTitle(R.string.mindful_settings_title)
-                .setMessage(R.string.mindful_notifications_required)
-                .setPositiveButton(R.string.mindful_notification_settings) { _, _ ->
-                    activity.startActivity(MindfulNotifier.settingsIntent(activity))
-                }
-                .setNegativeButton(R.string.mindful_prompt_close, null)
-                .show()
-            trackDialog(activity, dialog)
+            showNotificationsRequired(activity)
             return true
         }
 
         showDurationPicker(activity, target, launch)
         return true
+    }
+
+    fun hasPrompt(activity: FragmentActivity): Boolean = activeDialogs[activity]?.isShowing == true
+
+    fun completeApprovedLaunch(
+        activity: FragmentActivity,
+        target: MindfulTarget,
+        minutes: Int,
+        launch: () -> Boolean,
+    ): Boolean {
+        if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return false
+        val prefs = MindfulPrefs(activity)
+        if (!prefs.active || !prefs.appliesTo(target)) return false
+        MindfulSessions.reconcile(activity)
+        if (!MindfulNotifier.isAvailable(activity)) {
+            showNotificationsRequired(activity)
+            return false
+        }
+        if (!launch()) return false
+        MindfulSessions.start(activity, target, minutes)
+        return true
+    }
+
+    private fun showNotificationsRequired(activity: FragmentActivity) {
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.mindful_settings_title)
+            .setMessage(R.string.mindful_notifications_required)
+            .setPositiveButton(R.string.mindful_notification_settings) { _, _ ->
+                activity.startActivity(MindfulNotifier.settingsIntent(activity))
+            }
+            .setNegativeButton(R.string.mindful_prompt_close, null)
+            .show()
+        trackDialog(activity, dialog)
     }
 
     private fun showDurationPicker(
@@ -54,9 +79,7 @@ internal object MindfulLaunchGate {
         trackDialog(
             activity,
             MindfulDurationDialog.show(activity, target.displayName) { minutes ->
-                if (MindfulNotifier.isAvailable(activity) && launch()) {
-                    MindfulSessions.start(activity, target, minutes)
-                }
+                completeApprovedLaunch(activity, target, minutes, launch)
             },
         )
     }
