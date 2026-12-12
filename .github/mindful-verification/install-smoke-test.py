@@ -26,4 +26,5 @@ source = source.replace(
 build_file.write_text(source)
 destination = checkout / "app/src/androidTest/java/com/slate/launcher"
 destination.mkdir(parents=True, exist_ok=True)
-shutil.copy2(Path(__file__).with_name("MindfulSessionSmokeTest.kt"), destination)
+for test_source in Path(__file__).parent.glob("*.kt"):
+    shutil.copy2(test_source, destination)
