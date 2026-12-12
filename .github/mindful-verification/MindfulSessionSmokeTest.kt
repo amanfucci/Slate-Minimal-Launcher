@@ -8,7 +8,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-
 import java.util.regex.Pattern
 
 @RunWith(AndroidJUnit4::class)
@@ -33,7 +32,7 @@ class MindfulSessionSmokeTest : MindfulSmokeFixture() {
 
         findLibraryApp(appLabel).click()
         find(reminderPrompt)
-        device.click(2, device.displayHeight / 2)
+        device.click(device.displayWidth / 2, device.displayHeight / 6)
         assertTrue(device.wait(Until.gone(reminderPrompt), timeout))
         assertEquals(launcherPackage, device.currentPackageName)
 
@@ -50,5 +49,4 @@ class MindfulSessionSmokeTest : MindfulSmokeFixture() {
         expireSession(target.packageName)
         assertEquals(target.packageName, device.currentPackageName)
     }
-
 }

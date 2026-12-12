@@ -8,7 +8,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-
 import android.content.Context
 import android.os.SystemClock
 
@@ -57,7 +56,7 @@ class MindfulCooldownSmokeTest : MindfulSmokeFixture() {
 
         findLibraryApp(appLabel).click()
         find(blocked)
-        device.click(2, device.displayHeight / 2)
+        device.click(device.displayWidth / 2, device.displayHeight / 6)
         assertTrue(device.wait(Until.gone(blocked), timeout))
         assertEquals(launcherPackage, device.currentPackageName)
 
@@ -67,5 +66,4 @@ class MindfulCooldownSmokeTest : MindfulSmokeFixture() {
         find(reminderPrompt)
         assertFalse(device.hasObject(blocked))
     }
-
 }
