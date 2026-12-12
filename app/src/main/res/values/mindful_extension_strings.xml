@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mindful_extension_mode">Mindful extension delay</string>
+    <string name="mindful_extension_length">Extension delay duration</string>
+    <string name="mindful_extension_prompt">Are you sure you want to continue?</string>
+    <string name="mindful_extension_notification_action">Choose more time</string>
+    <string name="mindful_extension_limitations">When Slate is in the background, tap Choose more time in the session notification to see the prompt.</string>
+</resources>

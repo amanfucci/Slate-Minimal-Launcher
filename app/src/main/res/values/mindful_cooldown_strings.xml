@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mindful_exit_and_block">Exit and block for %1$d min</string>
+    <string name="mindful_cooldown_duration">Block duration in minutes</string>
+    <string name="mindful_cooldown_invalid_duration">Enter a whole number of minutes greater than zero</string>
+    <string name="mindful_cooldown_scope">Blocking applies to apps opened from Slate. If you are in another app when time is over, tap the reminder to return to Slate. With notifications off, return to Slate yourself.</string>
+    <plurals name="mindful_app_blocked">
+        <item quantity="one">App is blocked for %1$d minute</item>
+        <item quantity="other">App is blocked for %1$d minutes</item>
+    </plurals>
+    <string name="mindful_go_back">Go Back</string>
+</resources>

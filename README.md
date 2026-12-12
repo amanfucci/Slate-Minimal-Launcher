@@ -86,7 +86,33 @@ Slate removes all of that. It presents your apps as plain text - the same way a 
 - Export and import all settings as a JSON backup. Hidden-apps list, PIN hash, and biometric setting are omitted by default - opt in via Settings → Backup → "Include hidden apps in backups". On import, the backup's PIN is verified in-memory before any hidden-apps data is written; three wrong PIN attempts refuse the entire import
 - Import settings during onboarding for returning users
 
+### In-app time reminder
+
+Open **Settings → In-app time reminder**, turn it on, and select the apps to prompt for. Long-press an app in the library or Shortcut Home to change the same app selection. The timer starts after you pick **5**, **10**, or **15 minutes** and Android accepts the launch. **Close**, Back, or tapping outside cancels the launch.
+
+**Only remind** posts a reminder at the end of the selected time. The timer measures elapsed time and keeps running if you switch apps. Android notification permission and the reminder channel must be enabled. Android can delay notifications while the device is idle or Slate is restricted, and restarting the device clears pending sessions. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) · [Android alarm timing](https://developer.android.com/develop/background-work/services/alarms/schedule)
+
+Reminders apply to launches from Slate surfaces that identify the target app, including the library, Shortcut Home, app gestures and pinned app shortcuts. System dialer, camera, contact and widget actions can open Android-selected handlers and do not start a reminder. Android may present a prompt to resume a quiet work profile before it opens the app. Slate starts no timer for that handoff. [Android LauncherApps](https://developer.android.com/reference/android/content/pm/LauncherApps)
+
+### Mindful launch delay
+
+In Slate Settings, open **In-app time reminder** and enable **Mindful launch delay** to add a confirmation countdown before opening a selected app. **Launch delay duration** starts at 5 seconds and offers delays from 0 to 60 seconds. Turn the switch off or choose 0 seconds to go straight to the session duration picker.
+
+The progress bar fills as the countdown runs. Once it finishes, choose 5, 10, or 15 minutes to open the app. **Close**, Android Back, or tapping outside either prompt cancels the launch.
+
+### Mindful extension delay
+
+Choose **Mindful extension delay** under **When time is over**. The extension countdown starts at 5 seconds and can be set from 3 to 60 seconds. After it finishes, choose 5, 10, or 15 minutes to open the app for another session. **Close**, Android Back, or tapping outside leaves Slate on Home. A new timer starts only after the app opens.
+
+When Slate is in the background, tap **Choose more time** on the reminder notification to open the countdown. Tapping the rest of the notification returns to Slate Home. Hidden apps and unavailable work-profile apps receive the generic reminder. [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
+
 ---
+
+## Exit and block when app time is over
+
+Choose **Exit and block for 5 min** under **Customize → In-app time reminder → When time is over**. Edit the block duration to change the default. After a timed session ends, Slate blocks reopening that app through the launcher until the cooldown expires. Personal and work copies have separate cooldowns. Choose **Go Back**, press Back, or tap outside the block notice to dismiss it.
+
+When Slate Home already has focus, expiry returns to its starting page. While another app is in front, tap the **App time is up** notification to return to Slate. If you turn off notifications during an active session, use Android Home or reopen Slate yourself. Manage notification access in **In-app time reminder** settings. The cooldown still applies to Slate launches. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission) · [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
 
 ## Privacy
 
@@ -101,6 +127,7 @@ The app requests only the permissions it actively uses:
 - `QUERY_ALL_PACKAGES` - required on Android 11+ to enumerate all installed apps so they appear in the launcher
 - `REQUEST_DELETE_PACKAGES` - opens the system uninstall confirmation dialog when you choose to uninstall an app from the long-press menu
 - `BIND_ACCESSIBILITY_SERVICE` - declared by the optional accessibility service used solely to lock the screen on double-tap; grants no ability to read screen content or monitor usage
+- `POST_NOTIFICATIONS` - allows Slate to post end-of-session reminders. Android 13 and later prompt when you enable In-app time reminder.
 - `BIND_NOTIFICATION_LISTENER_SERVICE` - declared by the optional notification listener used solely to know which apps have a pending notification, enabling the notification highlight color feature; notification content is never read or stored
 - `SET_WALLPAPER` - used only when the "Apply to lockscreen" toggle is enabled, to set a solid-color wallpaper on the lock screen matching the launcher's background color; never triggered without explicit user action
 - `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` - used only to show a system dialog asking you to exempt Slate from battery optimization, so features like notification highlight and double-tap to lock continue working reliably in the background; only triggered when you tap "Fix this" on the battery restriction warning banner

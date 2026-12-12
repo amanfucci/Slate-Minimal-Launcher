@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
 import android.os.Build
 import android.os.SystemClock
+import android.os.UserManager
 import com.slate.launcher.shortcuts.PinnedShortcut
 import com.slate.launcher.shortcuts.PinnedShortcutStore
 import com.slate.launcher.shortcuts.ShortcutDestination
@@ -201,6 +202,21 @@ class AppRepository(private val context: Context, private val prefs: Preferences
 
         /** Backstop only; the real invalidation is onResume plus the profile broadcasts. */
         const val WORK_CACHE_MS = 30_000L
+    }
+
+    /** Re-resolve the launchable app without relying on a previously visible work-profile row. */
+    internal fun findAvailableMindfulApp(appKey: String): AppInfo? {
+        if (appKey in prefs.hiddenApps) return null
+        if (AppKey.serialOf(appKey) != null) invalidateWorkCache()
+        val app = enumerate().apps.firstOrNull { it.key == appKey } ?: return null
+        val profile = app.profile
+        if (profile != null) {
+            val quietMode = runCatching {
+                context.getSystemService(UserManager::class.java).isQuietModeEnabled(profile.handle)
+            }.getOrDefault(true)
+            if (quietMode) return null
+        }
+        return app
     }
 
     fun getAllApps(forceAlphabetical: Boolean = false): List<AppInfo> {

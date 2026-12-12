@@ -441,6 +441,29 @@
                     android:textSize="15sp" />
             </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/mindfulReminderSettings"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="?attr/selectableItemBackground"
+                android:focusable="true"
+                android:paddingVertical="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mindful_settings_title"
+                    android:textSize="17sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/mindful_settings_summary"
+                    android:textSize="13sp"
+                    android:alpha="0.6" />
+            </LinearLayout>
+
             <!-- Optional home page preceding the app library -->
             <LinearLayout
                 android:layout_width="match_parent"

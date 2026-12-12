@@ -15,6 +15,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import java.lang.ref.WeakReference
 
 class MainActivity : AppCompatActivity() {
 
@@ -40,7 +42,9 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        MindfulExtension.onNewIntent(this, intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            MindfulLaunchGate.dismiss(this)
             (supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment)
                 ?.returnToShortcutHome()
         }
@@ -48,6 +52,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (MindfulPrefs(this).active) MindfulSessions.reconcile(this)
         if (prefs.followSystemTheme) {
             val nightMode = resources.configuration.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK
@@ -68,6 +73,25 @@ class MainActivity : AppCompatActivity() {
         // Show the one-time guided tour (or resume an interrupted one). No-op if the user has
         // already completed or skipped at the current tour version.
         GuidedTourManager.resumeIfPending(this, prefs)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (!isFinishing) MindfulExtension.onResume(this)
+    }
+
+    override fun onPause() {
+        MindfulExtension.onPause(this)
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            focusedLauncher = WeakReference(this)
+        } else if (focusedLauncher?.get() === this) {
+            focusedLauncher = null
+        }
     }
 
     override fun onDestroy() {
@@ -109,6 +133,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     companion object {
+        private var focusedLauncher: WeakReference<MainActivity>? = null
+
+        internal fun returnToHomeIfFocused(): Boolean {
+            val activity = focusedLauncher?.get() ?: return false
+            if (!activity.hasWindowFocus() || activity.lifecycle.currentState != Lifecycle.State.RESUMED) return false
+            val drawer = activity.supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment
+            return drawer?.returnToLauncherHome() == true
+        }
+
         fun parseColorSafe(hex: String, fallback: Int = Color.BLACK): Int = try {
             Color.parseColor(hex)
         } catch (_: Exception) {
