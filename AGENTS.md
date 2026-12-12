@@ -30,10 +30,10 @@ Develop the reminder first. Share one profile-aware launch gate, duration picker
 
 The initial branch refs share a common planning baseline. Before coding, update each branch to include this specification and stack it on its listed implementation base, or use `master` once the prerequisite is merged.
 
-Use one **In-app time reminder** settings screen in Slate's visual style. Include a master switch, a searchable per-app list, and a **Mindful launch delay** switch. The app-specific picker offers **5, 10, and 15 minutes** and **Close**. Back and outside taps cancel. The reference does not establish what the picker chevron expands.
+Use one **In-app time reminder** settings screen in Slate's visual style. Include a master switch, a searchable per-app list, and a **Mindful launch delay** switch. The app-specific picker offers **5, 10, and 15 minutes** and **Close**. Back and outside taps cancel.
 
 Store **When time is over** as one mutually exclusive choice: **Mindful extension delay**, **Exit and block for [5] min** with editable minutes, or **Only remind**. Expiry dispatches exactly one action. Dismissing an extension declines it without starting a cooldown. A live cooldown takes precedence over a launch prompt. Verify all three modes separately.
 
-The reference shows **Precision mode** as disabled, with its behavior unspecified. Treat **Floating progress bar** as an opt-in session display and verify platform support and permissions before enabling it. Keep it separate from the launch and extension countdown progress bars.
+Include only controls with implemented actions. Show **Floating progress bar** only once it controls a working opt-in session display on supported Android devices. Keep it separate from the launch and extension countdown progress bars.
 
 Use the existing profile and PIN boundaries. Verify background activity and return-to-Home behavior on Android and describe the limitations in Settings. Treat cooldown enforcement as scoped to Slate launches. [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
