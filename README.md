@@ -15,6 +15,8 @@ Long-press an app in the library and choose **Add to shortcut home**. Long-press
 The page shows the time, date, and an animated battery ring. Long-press the clock circle to choose or clear an app, then tap it to open the assigned app. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
 
 
+Settings backups include the Shortcut home toggle, the ordered list of personal shortcuts, and the personal app assigned to the clock circle. Hidden and work-profile shortcuts stay on the original device. Importing an older backup preserves the current Shortcut home configuration.
+
 ## Screenshots
 
 <table align="center" width="100%">
