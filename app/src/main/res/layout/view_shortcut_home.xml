@@ -21,6 +21,7 @@
             android:paddingBottom="16dp">
 
             <FrameLayout
+                android:id="@+id/shortcutCircle"
                 android:layout_width="184dp"
                 android:layout_height="184dp"
                 android:layout_gravity="center_horizontal">

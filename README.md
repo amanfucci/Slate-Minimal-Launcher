@@ -8,12 +8,26 @@ A text-only Android home screen built for focus. No icons. No app drawers. No al
 
 ## Shortcut home
 
-Enable **Shortcut home** in Slate Settings to give your favorite apps a separate landing page. Press Android Home to return to it. Swipe left or tap **App library** to open the existing app library, and swipe right to return. Your existing left and right gesture assignments resume when you switch Shortcut home off.
+Enable **Shortcut home** in Slate Settings to give your favorite apps a separate landing page. Press Android Home to return to it. Swipe left or tap **App library** to open the existing app library, and swipe right to return. The pages follow your drag and settle on release. Your existing left and right gesture assignments resume when you switch Shortcut home off.
 
-Long-press an app in the library and choose **Add to shortcut home**. Long-press it on the shortcut page or in the library to remove it. This list is separate from pins in the main app list and stays on the device when you close or disable the page. App names and work-profile markers follow your Slate settings. Hidden and unavailable apps do not appear on the shortcut page.
+Long-press an app in the library and choose **Add to shortcut home**. Long-press it on the shortcut page or in the library to remove it. **Reorder shortcuts** opens a mode where you can long-press and drag names onto another row, or use the accessible **Move up** and **Move down** actions. Tap **Done reordering** when finished. This list is separate from pins in the main app list and stays on the device when you close or disable the page. App names and work-profile markers follow your Slate settings. Hidden and unavailable apps do not appear on the shortcut page.
 
-The page shows the time, date, and an animated battery ring. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
+The page shows the time, date, and an animated battery ring. Long-press the clock circle to choose or clear an app, then tap it to open the assigned app. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
 
+
+Settings backups include the Shortcut home toggle, the ordered list of personal shortcuts, and the personal app assigned to the clock circle. Hidden and work-profile shortcuts stay on the original device. Importing an older backup preserves the current Shortcut home configuration.
+
+Shortcut names use the library’s app text settings. The list layout uses the uniform size, and the flow layout uses the same usage-based sizing as the library.
+
+## Inline library folders
+
+Turn on **Expand folders inline** in Slate Settings to show a folder’s apps below its name in the library. Tap its disclosure arrow again or press Back to collapse it. Search results still open a focused folder view. With the toggle off, library folders keep opening a focused folder view.
+
+## Library separators
+
+Turn on **High-contrast separators** in Slate Settings to draw lines between library rows. In Flow mode the lines sit between wrapped lines of apps. The alphabetical rail uses smaller labels with the same touch area.
+
+Tap **Customize** at the bottom of the app library to open Slate Settings. If the long-press menu lock is enabled, Slate asks for your PIN first.
 
 ## Screenshots
 

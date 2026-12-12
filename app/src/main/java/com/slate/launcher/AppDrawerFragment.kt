@@ -42,7 +42,9 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
+import androidx.core.view.doOnNextLayout
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import com.google.android.flexbox.AlignItems
@@ -61,10 +63,12 @@ import kotlin.math.abs
 
 class AppDrawerFragment : Fragment() {
 
+    private lateinit var shortcutPager: ShortcutPagerView
     private lateinit var libraryPage: LinearLayout
     private lateinit var shortcutHome: ShortcutHomeView
     private var shortcutPage = ShortcutPage.LIBRARY
     private var shortcutHomeEnabled = false
+    private var reorderingShortcuts = false
 
     private lateinit var scrollView: ScrollView
     private lateinit var flowLayout: FlexboxLayout
@@ -74,6 +78,8 @@ class AppDrawerFragment : Fragment() {
     private lateinit var fastScroll: AlphaFastScroll
     private lateinit var fastScrollBubble: TextView
     private lateinit var stripDivider: View
+    private lateinit var customizeFooter: View
+    private lateinit var customizeButton: TextView
     private lateinit var prefs: PreferencesManager
     private lateinit var repository: AppRepository
     private var quickStrip: QuickStripManager? = null
@@ -106,6 +112,11 @@ class AppDrawerFragment : Fragment() {
     private var workGroupingRecheck: Runnable? = null
     /** Null = main view; non-null = home is showing the contents of that folder. */
     private var currentFolderId: String? = null
+    private var expandedFolderId: String? = null
+    private var libraryDividerColor: Int? = null
+    private val fastScrollTargets = mutableMapOf<Char, View>()
+
+    private data class LibraryRow(val item: HomeItem, val inlineMember: Boolean = false)
 
     /**
      * Keys of the apps ticked for a bulk action. Selecting is on exactly while this is
@@ -143,11 +154,9 @@ class AppDrawerFragment : Fragment() {
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
         libraryPage = inflater.inflate(R.layout.fragment_app_drawer, container, false) as LinearLayout
-        shortcutHome = ShortcutHomeView(inflater.context).apply { visibility = View.GONE }
-        return ShortcutPagerView(inflater.context).apply {
-            addView(libraryPage, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            addView(shortcutHome, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        }
+        shortcutHome = ShortcutHomeView(inflater.context)
+        shortcutPager = ShortcutPagerView(inflater.context, shortcutHome, libraryPage)
+        return shortcutPager
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -157,12 +166,20 @@ class AppDrawerFragment : Fragment() {
 
         scrollView = view.findViewById(R.id.scrollView)
         flowLayout = view.findViewById(R.id.appFlowLayout)
+        libraryDividerColor = null
         searchContainer = view.findViewById(R.id.searchContainer)
         searchInput = view.findViewById(R.id.searchInput)
         searchClose = view.findViewById(R.id.searchClose)
         fastScroll = view.findViewById(R.id.fastScroll)
         fastScrollBubble = view.findViewById(R.id.fastScrollBubble)
         stripDivider = view.findViewById(R.id.stripDivider)
+        customizeFooter = view.findViewById(R.id.libraryCustomizeFooter)
+        customizeButton = view.findViewById(R.id.libraryCustomizeButton)
+        customizeButton.setOnClickListener { openSettingsWithPin() }
+        customizeButton.setOnTouchListener { _, event ->
+            forwardShortcutTouch(true, event)
+            false
+        }
         selectionBar = view.findViewById(R.id.selectionBar)
         selectionCount = view.findViewById(R.id.selectionCount)
         view.findViewById<View>(R.id.selectionActions).setOnClickListener { showSelectionMenu() }
@@ -299,13 +316,19 @@ class AppDrawerFragment : Fragment() {
             }
         )
 
-        (view as ShortcutPagerView).apply {
-            pagingEnabled = { shortcutHomeEnabled && !isSearchInUse() && !isSelecting }
-            onPageSwipe = { direction -> shortcutPage.destination(direction)?.let(::showShortcutPage) }
+        shortcutPager.apply {
+            pagingEnabled = { shortcutHomeEnabled && !isSearchInUse() && !isSelecting && !reorderingShortcuts }
+            preparePage = { page ->
+                if (page == ShortcutPage.HOME) renderShortcutHome(repository.getAllApps())
+            }
+            onPageChanged = ::showShortcutPage
         }
         shortcutHome.bindActions(
             touch = ::forwardShortcutTouch,
-            showLibrary = { showShortcutPage(ShortcutPage.LIBRARY) },
+            showLibrary = {
+                if (reorderingShortcuts) setShortcutReordering(false)
+                else showShortcutPage(ShortcutPage.LIBRARY)
+            },
             openDialer = {
                 openShortcutUtility(
                     Intent(Intent.ACTION_DIAL),
@@ -319,7 +342,9 @@ class AppDrawerFragment : Fragment() {
                     Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
                     R.string.shortcut_camera_unavailable
                 )
-            }
+            },
+            openCircle = ::openShortcutCircle,
+            configureCircle = ::configureShortcutCircle
         )
 
         scrollView.setOnTouchListener { _, event ->
@@ -334,9 +359,12 @@ class AppDrawerFragment : Fragment() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     when {
+                        reorderingShortcuts -> setShortcutReordering(false)
                         isSearchInUse() -> closeSearch()
                         isSelecting -> clearSelection()
                         currentFolderId != null -> exitFolder()
+                        expandedFolderId != null && shortcutPage == ShortcutPage.LIBRARY ->
+                            toggleInlineFolder(null)
                         isSearchOpen && searchInput.hasFocus() -> closeSearch()
                         shortcutHomeEnabled && shortcutPage == ShortcutPage.LIBRARY ->
                             showShortcutPage(ShortcutPage.HOME)
@@ -353,6 +381,7 @@ class AppDrawerFragment : Fragment() {
             // strip suppression. In practice every IME show/hide transitions bottomInset (because
             // bottomInset = max(imeBottom, navBottom)), so the existing bottom-inset trigger
             // covers every real device; the field write here keeps that trigger's view consistent.
+            val imeWasVisible = isImeVisible
             isImeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
             if (!isImeVisible && isSearchOpen && !prefs.showSearchBarOnHome) {
                 dismissSearchBar()
@@ -366,10 +395,6 @@ class AppDrawerFragment : Fragment() {
             val newStatusBarHeight = insets.getInsets(
                 WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.displayCutout()
             ).top
-            if (newStatusBarHeight != statusBarHeight) {
-                statusBarHeight = newStatusBarHeight
-                applyChromeLayout()
-            }
             val imeBottom = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
             // Same cutout-union treatment at the bottom - handles the (rare) bottom display
             // cutout. The nav-bar inset is what this evaluates to on almost every device.
@@ -377,13 +402,16 @@ class AppDrawerFragment : Fragment() {
                 WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout()
             ).bottom
             val newBottomInset = maxOf(imeBottom, navBottom)
-            if (newBottomInset != bottomInset) {
-                bottomInset = newBottomInset
-                applyChromeLayout()
-            }
-            shortcutInsets = insets.getInsets(
+            val newShortcutInsets = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
             )
+            val chromeChanged = newStatusBarHeight != statusBarHeight ||
+                newBottomInset != bottomInset || newShortcutInsets != shortcutInsets ||
+                imeWasVisible != isImeVisible
+            statusBarHeight = newStatusBarHeight
+            bottomInset = newBottomInset
+            shortcutInsets = newShortcutInsets
+            if (chromeChanged) applyChromeLayout()
             shortcutHome.setInsets(shortcutInsets)
             ViewCompat.onApplyWindowInsets(v, insets)
         }
@@ -432,6 +460,7 @@ class AppDrawerFragment : Fragment() {
         // Always land on the main list when returning to home - folder state is a transient
         // navigation, not a persisted view. A selection ends the same way.
         currentFolderId = null
+        expandedFolderId = null
         selectedKeys.clear()
         buildAppList()
         quickStrip?.let {
@@ -495,6 +524,8 @@ class AppDrawerFragment : Fragment() {
         fastScrollBubble.animate().cancel()
         quickStrip?.stop()
         shortcutHome.setBatteryUpdates(false)
+        reorderingShortcuts = false
+        shortcutPager.setPage(shortcutPage)
     }
 
     override fun onDestroyView() {
@@ -601,7 +632,13 @@ class AppDrawerFragment : Fragment() {
         // it when the strip is at top, above it when the strip is at bottom. The strip itself
         // remains the absolute screen-edge child, so inset routing (below) is unchanged for the
         // strip/search/frame siblings; the divider never becomes the edge child.
-        val orderedChildren: List<View> = when {
+        customizeFooter.visibility =
+            if (isImeVisible || searchHidesStrip || isSelecting) View.GONE else View.VISIBLE
+        customizeButton.setTextColor(
+            if (isColorLight(parseColorSafe(prefs.backgroundColor))) Color.BLACK else Color.WHITE
+        )
+
+        val orderedChildren: List<View> = (when {
             !searchAtBottom && stripAtBottom  ->
                 listOf(searchContainer, frameLayout, selectionBar, stripDivider, stripContainer)
             !searchAtBottom && !stripAtBottom ->
@@ -612,7 +649,7 @@ class AppDrawerFragment : Fragment() {
             else                              ->
                 // Both at bottom: strip is the absolute edge, divider just inside it.
                 listOf(frameLayout, selectionBar, searchContainer, stripDivider, stripContainer)
-        }
+        }) + customizeFooter
 
         // Re-arrange only if the order actually changed, to avoid superfluous removeAllViews on
         // every onResume / inset callback.
@@ -661,6 +698,12 @@ class AppDrawerFragment : Fragment() {
             if (bottomEdge === frameLayout) bottomInset else 0
         )
         selectionBar.setPadding(0, 0, 0, if (bottomEdge === selectionBar) bottomInset else 0)
+        customizeFooter.setPadding(
+            shortcutInsets.left,
+            0,
+            shortcutInsets.right,
+            if (bottomEdge === customizeFooter) bottomInset else 0
+        )
         replacedStripHeight = if (stripWanted && selectionHidesStrip) {
             hiddenStripHeight(stripContainer, root.width, stripVPad)
         } else 0
@@ -806,8 +849,9 @@ class AppDrawerFragment : Fragment() {
         // Starting to type drops folder context entirely - the user is now searching globally,
         // and clearing the query should restore the main list rather than a half-remembered
         // folder view. This makes "type → clear" a predictable round-trip.
-        if (query.isNotEmpty() && currentFolderId != null) {
+        if (query.isNotEmpty()) {
             currentFolderId = null
+            expandedFolderId = null
         }
         // Cancel any pending contact query whenever the query changes - keystrokes thrash the
         // debounce; an empty query clears it entirely.
@@ -1124,16 +1168,7 @@ class AppDrawerFragment : Fragment() {
             is GestureAction.OpenNotifications -> { expandNotificationsPanel(); true }
             is GestureAction.LockScreen        -> { lockScreen(); true }
             is GestureAction.OpenSettings      -> {
-                AuthGate.authenticatePinOnly(
-                    activity = requireActivity(),
-                    prefs = prefs,
-                    pinManager = PinManager(prefs),
-                    enabled = prefs.lockLongPressMenusEnabled,
-                    title = getString(R.string.settings_title),
-                    onSuccess = {
-                        startActivity(Intent(requireContext(), SettingsActivity::class.java))
-                    }
-                )
+                openSettingsWithPin()
                 true
             }
             is GestureAction.ToggleWifi        -> { toggleWifi(); true }
@@ -1183,7 +1218,7 @@ class AppDrawerFragment : Fragment() {
         val allAppsForUsage = repository.getAllApps()
         renderItems(items, allAppsForUsage)
         // Fast scroll only makes sense for the flat main list; hide it inside folders.
-        if (currentFolderId == null) configureFastScroll(allAppsForUsage)
+        if (currentFolderId == null) configureFastScroll()
         else fastScroll.visibility = View.GONE
         if (shortcutPage == ShortcutPage.HOME) renderShortcutHome(allAppsForUsage)
     }
@@ -1191,9 +1226,14 @@ class AppDrawerFragment : Fragment() {
     fun returnToShortcutHome() {
         if (view == null || !prefs.shortcutHomeEnabled) return
         shortcutHomeEnabled = true
+        reorderingShortcuts = false
         if (isSearchOpen) closeSearch()
         if (isSelecting) clearSelection()
         if (currentFolderId != null) exitFolder()
+        if (expandedFolderId != null) {
+            expandedFolderId = null
+            buildAppList()
+        }
         scrollView.scrollTo(0, 0)
         showShortcutPage(ShortcutPage.HOME)
     }
@@ -1201,8 +1241,8 @@ class AppDrawerFragment : Fragment() {
     private fun showShortcutPage(page: ShortcutPage) {
         shortcutPage = page
         val showHome = page == ShortcutPage.HOME
-        libraryPage.visibility = if (showHome) View.GONE else View.VISIBLE
-        shortcutHome.visibility = if (showHome) View.VISIBLE else View.GONE
+        if (!showHome) reorderingShortcuts = false
+        shortcutPager.setPage(page)
         if (showHome) {
             shortcutHome.setInsets(shortcutInsets)
             renderShortcutHome(repository.getAllApps())
@@ -1216,14 +1256,65 @@ class AppDrawerFragment : Fragment() {
     private fun renderShortcutHome(visibleApps: List<AppInfo>) {
         val byKey = visibleApps.associateBy(AppInfo::homeShortcutKey)
         val apps = prefs.shortcutHomeApps.mapNotNull(byKey::get)
+        shortcutHome.updateCircleTarget(
+            prefs.shortcutCircleApp?.let(byKey::get)?.displayLabel(prefs.workMarkerStyle)
+        )
+        val listMode = prefs.homescreenView == PreferencesManager.VIEW_LIST
+        val maxUsage = if (listMode) 1 else maxUsageForTypography(visibleApps)
         shortcutHome.render(
             apps, prefs, buildTypeface(), ::forwardShortcutTouch,
+            appTextSize = { app ->
+                if (listMode) listFontSize()
+                else sizeForItem(HomeItem.AppItem(app), maxUsage)
+            },
             openApp = { launchApp(it, exactActivity = true) },
-            openMenu = ::showHomeShortcutMenu
+            openMenu = ::showHomeShortcutMenu,
+            reorder = reorderingShortcuts,
+            moveShortcut = ::moveHomeShortcut
         )
     }
 
+    private fun openShortcutCircle() {
+        val key = prefs.shortcutCircleApp
+        val app = key?.let { target -> repository.getAllApps().firstOrNull { it.homeShortcutKey == target } }
+        if (app != null) {
+            launchApp(app, exactActivity = true)
+        } else {
+            val message = if (key == null) R.string.shortcut_circle_unassigned
+                else R.string.home_app_not_installed
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun configureShortcutCircle() {
+        AuthGate.authenticatePinOnly(
+            activity = requireActivity(),
+            prefs = prefs,
+            pinManager = PinManager(prefs),
+            enabled = prefs.lockLongPressMenusEnabled,
+            title = getString(R.string.shortcut_circle_choose_app),
+            onSuccess = { showShortcutCirclePicker() }
+        )
+    }
+
+    private fun showShortcutCirclePicker() {
+        val apps = repository.getAllApps(forceAlphabetical = true)
+        val choices = listOf(null) + apps
+        SlateListDialog(
+            context = requireContext(),
+            title = getString(R.string.shortcut_circle_choose_app),
+            items = choices.map { it?.displayLabel(prefs.workMarkerStyle)
+                ?: getString(R.string.shortcut_circle_clear) },
+            bgColor = prefs.backgroundColor
+        ) { index, _ ->
+            val selected = choices[index]
+            prefs.shortcutCircleApp = selected?.homeShortcutKey
+            shortcutHome.updateCircleTarget(selected?.displayLabel(prefs.workMarkerStyle))
+        }.show()
+    }
+
     private fun forwardShortcutTouch(onApp: Boolean, event: MotionEvent) {
+        if (reorderingShortcuts) return
         if (event.actionMasked == MotionEvent.ACTION_DOWN) touchStartedOnApp = onApp
         singleFingerDetector.onTouchEvent(event)
     }
@@ -1239,11 +1330,33 @@ class AppDrawerFragment : Fragment() {
                 SlateListDialog(
                     context = requireContext(),
                     title = app.displayLabel(prefs.workMarkerStyle),
-                    items = listOf(getString(R.string.menu_remove_home_shortcut)),
+                    items = listOf(
+                        getString(R.string.menu_remove_home_shortcut),
+                        getString(R.string.menu_reorder_home_shortcuts)
+                    ),
                     bgColor = prefs.backgroundColor
-                ) { _, _ -> setHomeShortcut(app, enabled = false) }.show()
+                ) { index, _ ->
+                    if (index == 0) setHomeShortcut(app, enabled = false)
+                    else setShortcutReordering(true)
+                }.show()
             }
         )
+    }
+
+    private fun setShortcutReordering(enabled: Boolean) {
+        reorderingShortcuts = enabled
+        renderShortcutHome(repository.getAllApps())
+    }
+
+    private fun moveHomeShortcut(source: String, target: String) {
+        if (!reorderingShortcuts || source == target) return
+        val apps = repository.getAllApps()
+        val visibleKeys = apps.mapTo(hashSetOf(), AppInfo::homeShortcutKey)
+        val order = prefs.shortcutHomeApps
+        val reordered = moveVisibleShortcut(order, visibleKeys, source, target)
+        if (reordered == order) return
+        prefs.shortcutHomeApps = reordered
+        renderShortcutHome(apps)
     }
 
     private fun setHomeShortcut(app: AppInfo, enabled: Boolean) {
@@ -1287,9 +1400,9 @@ class AppDrawerFragment : Fragment() {
      * different work profiles - those are exactly the cases where the marker carries the
      * distinction it exists for.
      */
-    private fun markerStyleFor(items: List<HomeItem>): String {
+    private fun markerStyleFor(items: List<HomeItem>, inFolder: Boolean): String {
         val style = prefs.workMarkerStyle
-        if (currentFolderId == null) return style
+        if (!inFolder) return style
         if (style == PreferencesManager.WORK_MARKER_NONE) return style
         if (!prefs.suppressWorkMarkerInFolder) return style
         val serials = items.filterIsInstance<HomeItem.AppItem>().map { it.info.profile?.serial }
@@ -1306,21 +1419,35 @@ class AppDrawerFragment : Fragment() {
             entriesPerKey = allAppsForUsage.groupingBy { it.key }.eachCount()
             selectedKeys.retainAll(entriesPerKey.keys)
         }
-        viewAppKeys = items.mapNotNull { (it as? HomeItem.AppItem)?.info?.key }
+        val expandedFolder = if (canExpandInline()) {
+            items.filterIsInstance<HomeItem.FolderItem>().firstOrNull { it.folder.id == expandedFolderId }
+        } else null
+        if (expandedFolder == null) expandedFolderId = null
+        val members = expandedFolder?.let { repository.visibleFolderItems(it.folder, allAppsForUsage) }.orEmpty()
+        val rows = buildList {
+            items.forEach { item ->
+                add(LibraryRow(item))
+                if (item === expandedFolder) members.forEach { add(LibraryRow(it, inlineMember = true)) }
+            }
+        }
+        viewAppKeys = rows.mapNotNull { (it.item as? HomeItem.AppItem)?.info?.key }
+        val markerStyle = markerStyleFor(items, currentFolderId != null)
+        val memberMarkerStyle = markerStyleFor(members, true)
+        fastScrollTargets.clear()
         flowLayout.removeAllViews()
+        applyLibrarySeparators()
         if (prefs.homescreenView == PreferencesManager.VIEW_LIST) {
-            renderListMode(items)
+            renderListMode(rows, markerStyle, memberMarkerStyle)
         } else {
-            val maxUsage = allAppsForUsage
-                .maxOfOrNull { prefs.getUsageCount(it.key) }
-                ?.takeIf { it > 0 } ?: 1
-            renderFlowMode(items, maxUsage)
+            renderFlowMode(rows, maxUsageForTypography(allAppsForUsage), markerStyle, memberMarkerStyle)
         }
         syncSelectionBar()
     }
 
     /** Original word-cloud rendering: row wrap, font size scales with usage. */
-    private fun renderFlowMode(items: List<HomeItem>, maxUsage: Int) {
+    private fun renderFlowMode(
+        rows: List<LibraryRow>, maxUsage: Int, markerStyle: String, memberMarkerStyle: String
+    ) {
         flowLayout.flexDirection = FlexDirection.ROW
         flowLayout.flexWrap = FlexWrap.WRAP
         flowLayout.alignItems = AlignItems.CENTER
@@ -1339,13 +1466,13 @@ class AppDrawerFragment : Fragment() {
         // than re-reading it for every row.
         val notifKeys =
             SlateNotificationService.highlightedKeys(prefs.ignoreSilentNotifications)
-        val markerStyle = markerStyleFor(items)
         val typeface = buildTypeface()
         selectionGlyph = selectionGlyphFor(typeface)
         val hPad = (prefs.wordSpacing * density).toInt()
         val vPad = (prefs.lineSpacing * density).toInt()
 
-        items.forEach { item ->
+        rows.forEach { row ->
+            val item = row.item
             val tv = buildItemView(
                 item = item,
                 size = sizeForItem(item, maxUsage),
@@ -1354,17 +1481,17 @@ class AppDrawerFragment : Fragment() {
                 notifEnabled = notifEnabled,
                 notifColor = notifColor,
                 notifKeys = notifKeys,
-                markerStyle = markerStyle,
+                markerStyle = if (row.inlineMember) memberMarkerStyle else markerStyle,
                 typeface = typeface,
                 hPad = hPad, vPad = vPad,
                 gravity = Gravity.CENTER
             )
-            flowLayout.addView(tv)
+            attachLibraryRow(row, tv)
         }
     }
 
     /** Minimal list rendering: one item per line at a uniform size (= maxFontSize). */
-    private fun renderListMode(items: List<HomeItem>) {
+    private fun renderListMode(rows: List<LibraryRow>, markerStyle: String, memberMarkerStyle: String) {
         flowLayout.flexDirection = FlexDirection.COLUMN
         flowLayout.flexWrap = FlexWrap.NOWRAP
         // Wrap-to-content alignment (NOT STRETCH) so each TextView's touch area covers only the
@@ -1386,14 +1513,14 @@ class AppDrawerFragment : Fragment() {
         // than re-reading it for every row.
         val notifKeys =
             SlateNotificationService.highlightedKeys(prefs.ignoreSilentNotifications)
-        val markerStyle = markerStyleFor(items)
         val typeface = buildTypeface()
         selectionGlyph = selectionGlyphFor(typeface)
-        val fontSize = prefs.maxFontSize.toFloat()
+        val fontSize = listFontSize()
         val hPad = (prefs.wordSpacing * density).toInt()
         val vPad = (prefs.lineSpacing * density).toInt()
 
-        items.forEach { item ->
+        rows.forEach { row ->
+            val item = row.item
             val tv = buildItemView(
                 item = item,
                 size = fontSize,
@@ -1402,13 +1529,67 @@ class AppDrawerFragment : Fragment() {
                 notifEnabled = notifEnabled,
                 notifColor = notifColor,
                 notifKeys = notifKeys,
-                markerStyle = markerStyle,
+                markerStyle = if (row.inlineMember) memberMarkerStyle else markerStyle,
                 typeface = typeface,
                 hPad = hPad, vPad = vPad,
                 gravity = Gravity.CENTER_VERTICAL
             )
-            flowLayout.addView(tv)
+            attachLibraryRow(row, tv)
         }
+    }
+
+    private fun applyLibrarySeparators() {
+        val enabled = prefs.highContrastSeparators
+        fastScroll.compactLabels = enabled
+        val dividerColor = if (enabled) {
+            val bg = ColorUtils.setAlphaComponent(parseColorSafe(prefs.backgroundColor), 255)
+            val blackContrast = ColorUtils.calculateContrast(Color.BLACK, bg)
+            val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, bg)
+            if (blackContrast >= whiteContrast) Color.BLACK else Color.WHITE
+        } else null
+        if (dividerColor == libraryDividerColor) return
+        libraryDividerColor = dividerColor
+        val separator = dividerColor?.let {
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(it)
+                setSize(1, (resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1))
+            }
+        }
+        // Flexbox draws between list items in COLUMN mode and between wrapped lines in ROW
+        // mode. No extra child views means no extra touch/accessibility targets or index items.
+        flowLayout.setDividerDrawableHorizontal(separator)
+        flowLayout.setShowDividerHorizontal(
+            if (enabled) FlexboxLayout.SHOW_DIVIDER_MIDDLE else FlexboxLayout.SHOW_DIVIDER_NONE
+        )
+    }
+
+    private fun attachLibraryRow(row: LibraryRow, label: TextView) {
+        if (row.inlineMember) {
+            val inset = (16 * resources.displayMetrics.density).toInt()
+            label.setPaddingRelative(
+                label.paddingStart + inset, label.paddingTop, label.paddingEnd, label.paddingBottom
+            )
+            if (prefs.homescreenView == PreferencesManager.VIEW_FLOW) {
+                // In Flow an expanded member occupies its own row below the folder.
+                label.layoutParams = FlexboxLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { setWrapBefore(true) }
+                label.gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            }
+        } else {
+            alphabetLetter(row.item)?.let { fastScrollTargets.putIfAbsent(it, label) }
+        }
+        flowLayout.addView(label)
+    }
+
+    private fun alphabetLetter(item: HomeItem): Char? {
+        val label = when (item) {
+            is HomeItem.AppItem -> item.info.name
+            is HomeItem.FolderItem -> item.folder.name
+            is HomeItem.ShortcutItem -> item.shortcut.pinnedLabel
+            else -> return null
+        }
+        return label.firstOrNull()?.uppercaseChar()?.takeIf { it in 'A'..'Z' }
     }
 
     /** Resolve the font size for an item in Flow mode (folders weighted by aggregate usage). */
@@ -1543,13 +1724,28 @@ class AppDrawerFragment : Fragment() {
     ): TextView = TextView(requireContext()).apply {
         // Marker style is user-selectable; folderLabel composes the final string. The NBSP in
         // the chevron form keeps the marker glued to the name when Flow wraps mid-paragraph.
-        text = folderLabel(folder, visibleCount)
+        val inline = canExpandInline()
+        val expanded = inline && expandedFolderId == folder.id
+        text = if (inline) {
+            val indicator = if (expanded) "▾" else "▸"
+            "${folder.name} $indicator"
+        } else folderLabel(folder, visibleCount)
+        if (inline) {
+            contentDescription = folder.name
+            ViewCompat.setStateDescription(
+                this, getString(if (expanded) R.string.folder_state_expanded else R.string.folder_state_collapsed)
+            )
+        }
         textSize = size
         setTextColor(color)
         this.typeface = typeface
         this.gravity = gravity
         setPadding(hPad, vPad, hPad, vPad)
-        setOnClickListener { enterFolder(folder.id) }
+        setOnClickListener {
+            if (inline) {
+                if (!isSelecting) toggleInlineFolder(if (expanded) null else folder.id)
+            } else enterFolder(folder.id)
+        }
         setOnLongClickListener {
             if (isSelecting) return@setOnLongClickListener true
             AuthGate.authenticatePinOnly(
@@ -1607,6 +1803,16 @@ class AppDrawerFragment : Fragment() {
             singleFingerDetector.onTouchEvent(event)
             false
         }
+    }
+
+    private fun canExpandInline(): Boolean =
+        prefs.inlineFolders && currentFolderId == null && searchInput.text.isEmpty()
+
+    private fun toggleInlineFolder(folderId: String?) {
+        val scrollY = scrollView.scrollY
+        expandedFolderId = folderId
+        buildAppList()
+        scrollView.doOnNextLayout { scrollView.scrollTo(0, scrollY) }
     }
 
     private fun enterFolder(folderId: String) {
@@ -1962,6 +2168,11 @@ class AppDrawerFragment : Fragment() {
         Typography.buildTypeface(requireContext(), prefs.fontFamily, prefs.fontWeight)
             ?: Typeface.DEFAULT
 
+    private fun listFontSize(): Float = prefs.maxFontSize.toFloat()
+
+    private fun maxUsageForTypography(apps: List<AppInfo>): Int =
+        (apps.maxOfOrNull { prefs.getUsageCount(it.key) } ?: 0).coerceAtLeast(1)
+
     private fun computeFontSize(usage: Int, maxUsage: Int): Float {
         // Folders' aggregate usage can exceed any single app's maxUsage; clamp so neither folders
         // nor unusually-pinned items ever render above the user's chosen maxFontSize.
@@ -1991,16 +2202,12 @@ class AppDrawerFragment : Fragment() {
         }
     }
 
-    private fun configureFastScroll(apps: List<AppInfo>) {
+    private fun configureFastScroll() {
         if (!useFastScroll()) {
             fastScroll.visibility = View.GONE
             return
         }
-        val letters = apps
-            .mapNotNull { it.name.firstOrNull()?.uppercaseChar() }
-            .filter { it in 'A'..'Z' }
-            .distinct()
-            .sorted()
+        val letters = fastScrollTargets.keys.sorted()
         if (letters.size < 3) {
             fastScroll.visibility = View.GONE
             return
@@ -2017,14 +2224,7 @@ class AppDrawerFragment : Fragment() {
         // Children are added after layout has completed when buildAppList runs in onResume;
         // post ensures we read measured positions.
         flowLayout.post {
-            for (i in 0 until flowLayout.childCount) {
-                val child = flowLayout.getChildAt(i) as? TextView ?: continue
-                val first = child.text?.firstOrNull()?.uppercaseChar() ?: continue
-                if (first == letter) {
-                    scrollView.smoothScrollTo(0, yOffsetInScrollView(child))
-                    return@post
-                }
-            }
+            fastScrollTargets[letter]?.let { scrollView.smoothScrollTo(0, yOffsetInScrollView(it)) }
         }
     }
 
@@ -3206,7 +3406,7 @@ class AppDrawerFragment : Fragment() {
             bgColor = prefs.backgroundColor
         ) { index, _ ->
             when (index) {
-                0 -> startActivity(Intent(requireContext(), SettingsActivity::class.java))
+                0 -> openSettings()
                 1 -> AuthGate.authenticate(
                     activity = requireActivity(),
                     prefs = prefs,
@@ -3217,6 +3417,21 @@ class AppDrawerFragment : Fragment() {
                 2 -> showFaqDialog()
             }
         }.show()
+    }
+
+    private fun openSettingsWithPin() {
+        AuthGate.authenticatePinOnly(
+            activity = requireActivity(),
+            prefs = prefs,
+            pinManager = PinManager(prefs),
+            enabled = prefs.lockLongPressMenusEnabled,
+            title = getString(R.string.settings_title),
+            onSuccess = ::openSettings
+        )
+    }
+
+    private fun openSettings() {
+        startActivity(Intent(requireContext(), SettingsActivity::class.java))
     }
 
     private fun showFaqDialog() {

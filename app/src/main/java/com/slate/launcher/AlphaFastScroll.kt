@@ -30,6 +30,16 @@ class AlphaFastScroll @JvmOverloads constructor(
     private var letters: CharArray = CharArray(0)
     private var lastIndex: Int = -1
 
+    var compactLabels: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            paint.textSize = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, if (value) 9f else 11f, resources.displayMetrics
+            )
+            invalidate()
+        }
+
     var textColor: Int
         get() = paint.color
         set(value) {

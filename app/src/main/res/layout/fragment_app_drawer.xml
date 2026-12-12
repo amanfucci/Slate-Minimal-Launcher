@@ -197,4 +197,21 @@
         android:layout_height="1dp"
         android:visibility="gone" />
 
+    <FrameLayout
+        android:id="@+id/libraryCustomizeFooter"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <Button
+            android:id="@+id/libraryCustomizeButton"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="start"
+            android:minHeight="48dp"
+            android:paddingHorizontal="16dp"
+            android:text="@string/home_menu_customize"
+            android:textAllCaps="false" />
+    </FrameLayout>
+
 </LinearLayout>
