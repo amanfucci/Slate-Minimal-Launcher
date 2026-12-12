@@ -15,6 +15,8 @@ Long-press an app in the library and choose **Add to shortcut home**. Long-press
 The page shows the time, date, and an animated battery ring. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
 
 
+Shortcut names use the library’s app text settings. The list layout uses the uniform size, and the flow layout uses the same usage-based sizing as the library.
+
 ## Screenshots
 
 <table align="center" width="100%">
