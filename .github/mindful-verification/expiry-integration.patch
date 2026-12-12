@@ -1,0 +1,118 @@
+diff --git a/app/src/main/java/com/slate/launcher/MainActivity.kt b/app/src/main/java/com/slate/launcher/MainActivity.kt
+index 496f0fe..ccc72f0 100644
+--- a/app/src/main/java/com/slate/launcher/MainActivity.kt
++++ b/app/src/main/java/com/slate/launcher/MainActivity.kt
+@@ -17,0 +18,2 @@ import androidx.core.view.WindowInsetsControllerCompat
++import androidx.lifecycle.Lifecycle
++import java.lang.ref.WeakReference
+@@ -85,0 +88,9 @@ class MainActivity : AppCompatActivity() {
++    override fun onWindowFocusChanged(hasFocus: Boolean) {
++        super.onWindowFocusChanged(hasFocus)
++        if (hasFocus) {
++            focusedLauncher = WeakReference(this)
++        } else if (focusedLauncher?.get() === this) {
++            focusedLauncher = null
++        }
++    }
++
+@@ -124,0 +136,9 @@ class MainActivity : AppCompatActivity() {
++        private var focusedLauncher: WeakReference<MainActivity>? = null
++
++        internal fun returnToHomeIfFocused(): Boolean {
++            val activity = focusedLauncher?.get() ?: return false
++            if (!activity.hasWindowFocus() || activity.lifecycle.currentState != Lifecycle.State.RESUMED) return false
++            val drawer = activity.supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment
++            return drawer?.returnToLauncherHome() == true
++        }
++
+diff --git a/app/src/main/java/com/slate/launcher/MindfulPrefs.kt b/app/src/main/java/com/slate/launcher/MindfulPrefs.kt
+index 01d537a..9a36d96 100644
+--- a/app/src/main/java/com/slate/launcher/MindfulPrefs.kt
++++ b/app/src/main/java/com/slate/launcher/MindfulPrefs.kt
+@@ -13,0 +14 @@ internal enum class MindfulExpiryPolicy {
++    EXIT_AND_BLOCK,
+@@ -25,0 +27 @@ internal class MindfulPrefs(context: Context) {
++                MindfulCooldowns(context).clear()
+@@ -49,0 +52,4 @@ internal class MindfulPrefs(context: Context) {
++    var cooldownMinutes: Int
++        get() = store.getInt("cooldown_minutes", 5).coerceAtLeast(1)
++        set(value) = store.edit().putInt("cooldown_minutes", value).apply()
++
+@@ -59,0 +66 @@ internal class MindfulPrefs(context: Context) {
++            MindfulCooldowns(context).clear(target.appKey)
+diff --git a/app/src/main/java/com/slate/launcher/MindfulReminderActivity.kt b/app/src/main/java/com/slate/launcher/MindfulReminderActivity.kt
+index 65c1897..a9e3711 100644
+--- a/app/src/main/java/com/slate/launcher/MindfulReminderActivity.kt
++++ b/app/src/main/java/com/slate/launcher/MindfulReminderActivity.kt
+@@ -8,0 +9 @@ import android.os.Bundle
++import android.text.InputType
+@@ -224,0 +226 @@ class MindfulReminderActivity : AppCompatActivity() {
++        MindfulExpiryPolicy.EXIT_AND_BLOCK to R.string.mindful_exit_and_block,
+@@ -239,0 +242 @@ class MindfulReminderActivity : AppCompatActivity() {
++        var cooldownChoice: AppCompatRadioButton? = null
+@@ -249,0 +253,4 @@ class MindfulReminderActivity : AppCompatActivity() {
++            if (policy == MindfulExpiryPolicy.EXIT_AND_BLOCK) {
++                cooldownChoice = choice
++                choice.text = getString(title, mindfulPrefs.cooldownMinutes)
++            }
+@@ -255,0 +263,32 @@ class MindfulReminderActivity : AppCompatActivity() {
++        cooldownChoice?.let { choice ->
++            val editor = cooldownEditor(choice)
++            settings.addView(editor)
++            editor.visibility = if (choice.isChecked) View.VISIBLE else View.GONE
++            group.setOnCheckedChangeListener { _, checkedId ->
++                editor.visibility = if (checkedId == choice.id) View.VISIBLE else View.GONE
++            }
++        }
++    }
++
++    private fun cooldownEditor(choice: AppCompatRadioButton) = LinearLayout(this).apply {
++        orientation = LinearLayout.VERTICAL
++        setPaddingRelative(dp(36), 0, 0, dp(8))
++        val minutes = AppCompatEditText(context).apply {
++            id = View.generateViewId()
++            inputType = InputType.TYPE_CLASS_NUMBER
++            setSingleLine()
++            setTextColor(ink)
++            backgroundTintList = ColorStateList.valueOf(muted)
++            setText(mindfulPrefs.cooldownMinutes.toString())
++            doAfterTextChanged { text ->
++                val duration = text?.toString()?.toIntOrNull()?.takeIf { it > 0 }
++                error = if (duration == null) getString(R.string.mindful_cooldown_invalid_duration) else null
++                if (duration != null) {
++                    mindfulPrefs.cooldownMinutes = duration
++                    choice.text = getString(R.string.mindful_exit_and_block, duration)
++                }
++            }
++        }
++        addView(label(R.string.mindful_cooldown_duration, 14f).apply { labelFor = minutes.id })
++        addView(minutes, LinearLayout.LayoutParams(dp(112), dp(48)))
++        addView(label(R.string.mindful_cooldown_scope, 14f).apply { setTextColor(muted) })
+diff --git a/app/src/main/java/com/slate/launcher/MindfulSessions.kt b/app/src/main/java/com/slate/launcher/MindfulSessions.kt
+index 94be87e..09d5bb3 100644
+--- a/app/src/main/java/com/slate/launcher/MindfulSessions.kt
++++ b/app/src/main/java/com/slate/launcher/MindfulSessions.kt
+@@ -64,0 +65,6 @@ internal object MindfulSessions {
++            if (prefs.expiryPolicy == MindfulExpiryPolicy.EXIT_AND_BLOCK) {
++                val cooldowns = MindfulCooldowns(app)
++                // Record cooldowns before consuming their sessions. Reconciliation can retry using
++                // the same deadline if Android kills the process between the two writes.
++                expired.forEach { cooldowns.start(it.appKey, it.deadlineElapsedMs, prefs.cooldownMinutes) }
++            }
+@@ -73,7 +79,9 @@ internal object MindfulSessions {
+-        val prefs = MindfulPrefs(context)
+-        if (prefs.expiryPolicy == MindfulExpiryPolicy.MINDFUL_EXTENSION) {
+-            MindfulExtension.onExpiry(context, session)
+-            return
+-        }
+-        if (prefs.expiryPolicy == MindfulExpiryPolicy.ONLY_REMIND) {
+-            MindfulNotifier.post(context, session)
++        when (MindfulPrefs(context).expiryPolicy) {
++            MindfulExpiryPolicy.MINDFUL_EXTENSION -> MindfulExtension.onExpiry(context, session)
++            MindfulExpiryPolicy.EXIT_AND_BLOCK -> {
++                val stillBlocked = MindfulCooldowns(context).remainingMinutes(session.appKey) > 0
++                if (!stillBlocked || !MainActivity.returnToHomeIfFocused()) {
++                    MindfulNotifier.post(context, session)
++                }
++            }
++            MindfulExpiryPolicy.ONLY_REMIND -> MindfulNotifier.post(context, session)

@@ -1,0 +1,4 @@
+app/src/main/java/com/slate/launcher/MainActivity.kt
+app/src/main/java/com/slate/launcher/MindfulPrefs.kt
+app/src/main/java/com/slate/launcher/MindfulReminderActivity.kt
+app/src/main/java/com/slate/launcher/MindfulSessions.kt
