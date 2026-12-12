@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -67,7 +68,7 @@ abstract class MindfulSmokeFixture {
         openReminderSettings()
         enableReminder()
         configureMode()
-        selectApp(appLabel)
+        selectApp(appLabel, target.packageName)
         device.pressHome()
         find(By.res(launcherPackage, "appFlowLayout"))
 
@@ -110,20 +111,35 @@ abstract class MindfulSmokeFixture {
     }
 
     private fun enableReminder() {
-        find(By.text("In-app time reminder active")).click()
+        toggleSetting("In-app time reminder active")
+        assertTrue(reminderPrefs().getBoolean("active", false))
     }
 
-    private fun selectApp(appLabel: String) {
+    private fun selectApp(appLabel: String, targetPackage: String) {
         val settings = UiScrollable(UiSelector().scrollable(true))
         val searchId = "$launcherPackage:id/mindful_settings_search"
         settings.scrollIntoView(UiSelector().resourceId(searchId))
-        val search = find(By.res(launcherPackage, "mindful_settings_search"))
-        search.text = appLabel
-        settings.scrollIntoView(UiSelector().text(appLabel).checkable(true))
-        val match = By.text(appLabel).checkable(true)
-        find(match).click()
-        find(By.text(appLabel).checked(true))
+        find(By.res(launcherPackage, "mindful_settings_search")).text = appLabel
+        settings.scrollToEnd(8)
+        toggleSetting(appLabel)
+        assertTrue(
+            "App selection was saved for $targetPackage",
+            targetPackage in reminderPrefs().getStringSet("apps", emptySet()).orEmpty()
+        )
     }
+
+    private fun toggleSetting(title: String) {
+        find(By.text(title).checkable(true))
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        val node = requireNotNull(root.findAccessibilityNodeInfosByText(title).firstOrNull {
+            it.isCheckable && it.text?.toString() == title
+        }) { "Missing accessibility switch for $title" }
+        assertTrue("Switch received the click action", node.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        find(By.text(title).checked(true))
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun reminderPrefs() = context.getSharedPreferences("mindful_reminders", Context.MODE_PRIVATE)
 
     protected fun findLibraryApp(label: String) = run {
         val scroll = UiScrollable(UiSelector().resourceId("$launcherPackage:id/scrollView"))
