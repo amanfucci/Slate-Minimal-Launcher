@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="mindful_settings_search" />
+    <string name="mindful_settings_title">In-app time reminder</string>
+    <string name="mindful_settings_active">In-app time reminder active</string>
+    <string name="mindful_settings_back_arrow" translatable="false">←</string>
+    <string name="mindful_settings_navigate_back">Back</string>
+    <string name="mindful_settings_notification_note">Allow Slate notifications to receive reminders while using another app.</string>
+    <string name="mindful_settings_notification_button">Notification settings</string>
+    <string name="mindful_settings_expiry">When time is over</string>
+    <string name="mindful_only_remind">Only remind</string>
+    <string name="mindful_settings_app_list">Apply to following apps</string>
+    <string name="mindful_settings_profile_app">%1$s (%2$s)</string>
+    <string name="mindful_settings_no_apps">No matching apps</string>
+</resources>
