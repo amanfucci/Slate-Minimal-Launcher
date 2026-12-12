@@ -84,6 +84,44 @@ class ShortcutHomeSmokeTest {
         view("appFlowLayout")
     }
 
+    @Test
+    fun shortcutBackupPreservesOrderAndSkipsPrivateIds() {
+        val prefs = PreferencesManager(context)
+        val first = "com.test.first/com.test.first.Main"
+        val second = "com.test.second/com.test.second.Main"
+        val work = "com.test.work@10/com.test.work.Main"
+        val hidden = "com.test.hidden/com.test.hidden.Main"
+        val originalApps = prefs.shortcutHomeApps
+        val originalTarget = prefs.shortcutCircleApp
+        val originalEnabled = prefs.shortcutHomeEnabled
+        val originalHidden = prefs.hiddenApps
+        try {
+            prefs.hiddenApps = setOf("com.test.hidden")
+            prefs.shortcutHomeEnabled = true
+            prefs.shortcutHomeApps = listOf(second, work, first, hidden)
+            prefs.shortcutCircleApp = first
+            val manager = BackupManager(prefs)
+            val backup = manager.toJson()
+            assertTrue(!backup.contains(work) && !backup.contains(hidden))
+            prefs.shortcutHomeApps = emptyList()
+            prefs.shortcutCircleApp = null
+            prefs.shortcutHomeEnabled = false
+            manager.applyNonPrivate(manager.parse(backup))
+            org.junit.Assert.assertEquals(listOf(second, first), prefs.shortcutHomeApps)
+            org.junit.Assert.assertEquals(first, prefs.shortcutCircleApp)
+            assertTrue(prefs.shortcutHomeEnabled)
+            manager.applyNonPrivate(manager.parse("""{"version":1}"""))
+            org.junit.Assert.assertEquals(listOf(second, first), prefs.shortcutHomeApps)
+            org.junit.Assert.assertEquals(first, prefs.shortcutCircleApp)
+            assertTrue(prefs.shortcutHomeEnabled)
+        } finally {
+            prefs.shortcutHomeApps = originalApps
+            prefs.shortcutCircleApp = originalTarget
+            prefs.shortcutHomeEnabled = originalEnabled
+            prefs.hiddenApps = originalHidden
+        }
+    }
+
     private fun expectBattery(description: String) {
         val selector = By.res(packageName, "shortcutBattery").desc(description)
         assertTrue(

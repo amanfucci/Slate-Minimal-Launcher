@@ -2,7 +2,7 @@ name: Build Slate debug preview
 
 on:
   push:
-    branches: ['preview/shortcut-home']
+    branches: ['preview/shortcut-library']
   workflow_dispatch:
 
 permissions:
@@ -33,11 +33,11 @@ jobs:
           apks=(app/build/outputs/apk/debug/*.apk)
           test "${#apks[@]}" -eq 1
           mkdir -p dist
-          cp "${apks[0]}" dist/Slate-Minimal-Launcher-1.7-shortcut-preview.1-debug.apk
+          cp "${apks[0]}" dist/Slate-Minimal-Launcher-1.7-shortcut-preview.2-debug.apk
           cd dist
           "$sdk_tools/apksigner" verify --print-certs ./*.apk
           badging=$("$sdk_tools/aapt" dump badging ./*.apk)
-          printf '%s\n' "$badging" | grep -F "package: name='com.slate.launcher.preview' versionCode='8' versionName='1.7-shortcut-preview.1'"
+          printf '%s\n' "$badging" | grep -F "package: name='com.slate.launcher.preview' versionCode='9' versionName='1.7-shortcut-preview.2'"
           sha256sum ./*.apk > SHA256SUMS.txt
           printf '%s\n' "$GITHUB_SHA" > source-commit.txt
       - uses: actions/upload-artifact@v4
@@ -76,8 +76,8 @@ jobs:
           arch: x86_64
           disable-animations: true
           script: |
-            adb install dist/Slate-Minimal-Launcher-1.7-shortcut-preview.1-debug.apk
+            adb install dist/Slate-Minimal-Launcher-1.7-shortcut-preview.2-debug.apk
             adb install tests/*.apk
             adb shell am instrument -w -r -e class com.slate.launcher.ShortcutHomeSmokeTest com.slate.launcher.preview.test/androidx.test.runner.AndroidJUnitRunner > smoke-result.txt
             cat smoke-result.txt
-            grep -F 'OK (1 test)' smoke-result.txt
+            grep -F 'OK (2 tests)' smoke-result.txt

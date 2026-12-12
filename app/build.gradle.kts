@@ -20,7 +20,7 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 8
+        versionCode = 9
         versionName = "1.7"
     }
 
@@ -43,7 +43,7 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".preview"
-            versionNameSuffix = "-shortcut-preview.1"
+            versionNameSuffix = "-shortcut-preview.2"
         }
 
         release {
