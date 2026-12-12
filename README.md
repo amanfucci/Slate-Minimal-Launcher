@@ -15,6 +15,8 @@ Long-press an app in the library and choose **Add to shortcut home**. Long-press
 The page shows the time, date, and an animated battery ring. Use the bottom icons to open your phone dialer or camera. If Android has no compatible handler, Slate returns to the app library.
 
 
+Tap **Customize** at the bottom of the app library to open Slate Settings. If the long-press menu lock is enabled, Slate asks for your PIN first.
+
 ## Screenshots
 
 <table align="center" width="100%">
