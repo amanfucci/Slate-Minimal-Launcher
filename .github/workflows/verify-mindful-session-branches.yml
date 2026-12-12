@@ -30,4 +30,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/slate-central-mirror.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              def repositories = [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories]
+              repositories.each { handler ->
+                  handler.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url?.host == "repo.maven.apache.org") {
+                          repo.url = "https://maven-central.storage-download.googleapis.com/maven2"
+                      }
+                  }
+              }
+          }
+          GRADLE
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
