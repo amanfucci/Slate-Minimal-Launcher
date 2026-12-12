@@ -74,7 +74,7 @@ abstract class MindfulSmokeFixture {
         return AppFixture(target.packageName, appLabel)
     }
 
-    protected fun expireSession(targetPackage: String): Long {
+    protected fun expireSession(targetPackage: String, expectNotification: Boolean = true): Long {
         val store = context.getSharedPreferences("mindful_sessions", Context.MODE_PRIVATE)
         instrumentation.waitForIdleSync()
         val sessions = JSONArray(store.getString("pending", "[]"))
@@ -89,6 +89,7 @@ abstract class MindfulSmokeFixture {
         assertTrue(store.edit().putString("pending", sessions.toString()).commit())
         val expire = Intent().setClassName(launcherPackage, "com.slate.launcher.MindfulExpiryReceiver")
         context.sendBroadcast(expire)
+        if (!expectNotification) return deadline
 
         val notifications = context.getSystemService(NotificationManager::class.java)
         val timeoutAt = SystemClock.elapsedRealtime() + timeout
