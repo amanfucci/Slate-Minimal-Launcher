@@ -241,17 +241,20 @@ class AppRepository(private val context: Context, private val prefs: Preferences
             // re-entering getHomeItems(null), so reconcile and reconcileInstalled can never
             // run twice in one frame.
                 ?: return buildMainList(enumeration, pinnedShortcuts)
-            val folderApps = allApps.filter { it.key in folder.packages }
-            val sorted = if (prefs.sortByUsage) {
-                folderApps.sortedByDescending { prefs.getUsageCount(it.key) }
-                    .applyMostUsedDirection()
-            } else {
-                folderApps.sortedBy { it.name.lowercase() }
-            }
-            return listOf(HomeItem.BackOut) + sorted.map { HomeItem.AppItem(it) }
+            return listOf(HomeItem.BackOut) + visibleFolderItems(folder, allApps)
         }
 
         return buildMainList(enumeration, pinnedShortcuts)
+    }
+
+    fun visibleFolderItems(folder: Folder, visibleApps: List<AppInfo>): List<HomeItem.AppItem> {
+        val members = visibleApps.filter { it.key in folder.packages }
+        val ordered = if (prefs.sortByUsage) {
+            members.sortedByDescending { prefs.getUsageCount(it.key) }.applyMostUsedDirection()
+        } else {
+            members.sortedBy { it.name.lowercase() }
+        }
+        return ordered.map { HomeItem.AppItem(it) }
     }
 
     private fun buildMainList(
