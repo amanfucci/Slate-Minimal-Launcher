@@ -119,6 +119,7 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         prefs: PreferencesManager,
         typeface: Typeface,
         touch: (Boolean, MotionEvent) -> Unit,
+        appTextSize: (AppInfo) -> Float,
         openApp: (AppInfo) -> Unit,
         openMenu: (AppInfo) -> Unit,
         reorder: Boolean = false,
@@ -140,7 +141,7 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
             val customColor = prefs.getAppTextColor(app.key)?.let { parseColorSafe(it, foreground) }
             shortcuts.addView(TextView(context).apply {
                 text = app.displayLabel(prefs.workMarkerStyle)
-                textSize = prefs.minFontSize.toFloat()
+                textSize = appTextSize(app)
                 setTextColor(customColor ?: foreground)
                 this.typeface = typeface
                 maxLines = 1

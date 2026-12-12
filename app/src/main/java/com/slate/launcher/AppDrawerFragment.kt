@@ -1231,8 +1231,14 @@ class AppDrawerFragment : Fragment() {
         shortcutHome.updateCircleTarget(
             prefs.shortcutCircleApp?.let(byKey::get)?.displayLabel(prefs.workMarkerStyle)
         )
+        val listMode = prefs.homescreenView == PreferencesManager.VIEW_LIST
+        val maxUsage = if (listMode) 1 else maxUsageForTypography(visibleApps)
         shortcutHome.render(
             apps, prefs, buildTypeface(), ::forwardShortcutTouch,
+            appTextSize = { app ->
+                if (listMode) listFontSize()
+                else sizeForItem(HomeItem.AppItem(app), maxUsage)
+            },
             openApp = { launchApp(it, exactActivity = true) },
             openMenu = ::showHomeShortcutMenu,
             reorder = reorderingShortcuts,
@@ -1390,10 +1396,7 @@ class AppDrawerFragment : Fragment() {
         if (prefs.homescreenView == PreferencesManager.VIEW_LIST) {
             renderListMode(items)
         } else {
-            val maxUsage = allAppsForUsage
-                .maxOfOrNull { prefs.getUsageCount(it.key) }
-                ?.takeIf { it > 0 } ?: 1
-            renderFlowMode(items, maxUsage)
+            renderFlowMode(items, maxUsageForTypography(allAppsForUsage))
         }
         syncSelectionBar()
     }
@@ -1468,7 +1471,7 @@ class AppDrawerFragment : Fragment() {
         val markerStyle = markerStyleFor(items)
         val typeface = buildTypeface()
         selectionGlyph = selectionGlyphFor(typeface)
-        val fontSize = prefs.maxFontSize.toFloat()
+        val fontSize = listFontSize()
         val hPad = (prefs.wordSpacing * density).toInt()
         val vPad = (prefs.lineSpacing * density).toInt()
 
@@ -2040,6 +2043,11 @@ class AppDrawerFragment : Fragment() {
     private fun buildTypeface(): Typeface =
         Typography.buildTypeface(requireContext(), prefs.fontFamily, prefs.fontWeight)
             ?: Typeface.DEFAULT
+
+    private fun listFontSize(): Float = prefs.maxFontSize.toFloat()
+
+    private fun maxUsageForTypography(apps: List<AppInfo>): Int =
+        (apps.maxOfOrNull { prefs.getUsageCount(it.key) } ?: 0).coerceAtLeast(1)
 
     private fun computeFontSize(usage: Int, maxUsage: Int): Float {
         // Folders' aggregate usage can exceed any single app's maxUsage; clamp so neither folders
