@@ -28,6 +28,12 @@ Develop the reminder first. Share one profile-aware launch gate, duration picker
 | [#24 Block when time is over](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/24) · `issue/24-block-when-time-is-over` | #21. Own cooldown state and the blocked-launch response. Check a running cooldown before the launch delay. |
 | [#22 Mindful Extension Delay](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/22) · `issue/22-mindful-extension-delay` | #23, which includes #21. Reuse its countdown UI for the expiry flow. Coordinate with #24 when combining expiry policies. |
 
-The initial branch refs share this documentation baseline. When dependent coding starts, stack each feature on its listed implementation base or use `master` once the prerequisite is merged. Test the combined settings. The proposed combined policy offers an enabled extension first and starts an enabled cooldown when the user declines. Define behavior for a failed or unavailable prompt using the reminder fallback.
+The initial branch refs share a common planning baseline. Before coding, update each branch to include this specification and stack it on its listed implementation base, or use `master` once the prerequisite is merged.
+
+Use one **In-app time reminder** settings screen in Slate's visual style. Include a master switch, a searchable per-app list, and a **Mindful launch delay** switch. The app-specific picker offers **5, 10, and 15 minutes** and **Close**. Back and outside taps cancel. The reference does not establish what the picker chevron expands.
+
+Store **When time is over** as one mutually exclusive choice: **Mindful extension delay**, **Exit and block for [5] min** with editable minutes, or **Only remind**. Expiry dispatches exactly one action. Dismissing an extension declines it without starting a cooldown. A live cooldown takes precedence over a launch prompt. Verify all three modes separately.
+
+The reference shows **Precision mode** as disabled, with its behavior unspecified. Treat **Floating progress bar** as an opt-in session display and verify platform support and permissions before enabling it. Keep it separate from the launch and extension countdown progress bars.
 
 Use the existing profile and PIN boundaries. Verify background activity and return-to-Home behavior on Android and describe the limitations in Settings. Treat cooldown enforcement as scoped to Slate launches. [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
