@@ -46,8 +46,8 @@ jobs:
           }
           GRADLE
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-  integration:
-    name: Combine extension and cooldown
+  extension-notification-smoke:
+    name: Android 15 extension notification smoke test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,25 +58,8 @@ jobs:
         with:
           ref: 3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f
           path: source
-          fetch-depth: 0
           persist-credentials: false
-      - name: Apply the reviewed merge resolution
-        working-directory: source
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f"
-          git config user.name "Slate CI"
-          git config user.email "actions@users.noreply.github.com"
-          if ! git merge --no-commit --no-ff 6046d5fe82b92c8bd1878367e992913a396d255c; then
-            test "$(git rev-parse MERGE_HEAD)" = "6046d5fe82b92c8bd1878367e992913a396d255c"
-            git diff --name-only --diff-filter=U > ../conflicted-paths.txt
-            diff -u ../tooling/.github/mindful-verification/expiry-conflicts.txt ../conflicted-paths.txt
-            mapfile -t paths < ../conflicted-paths.txt
-            git checkout --ours -- "${paths[@]}"
-            git add -- "${paths[@]}"
-            git apply --unidiff-zero --index ../tooling/.github/mindful-verification/expiry-integration.patch
-          fi
-          test "$(git write-tree)" = "242d9707af7a7aacb1e4243660a5bc12f85a1aff"
+      - run: test "$(git -C source rev-parse HEAD)" = "3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -87,6 +70,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
+      - run: python3 tooling/.github/mindful-verification/install-smoke-test.py source
       - name: Use Google's Maven Central mirror
         run: |
           mkdir -p "$HOME/.gradle/init.d"
@@ -102,5 +86,21 @@ jobs:
               }
           }
           GRADLE
-      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+      - run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
         working-directory: source
+      - name: Enable the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install source/app/build/outputs/apk/debug/*.apk
+            adb install source/app/build/outputs/apk/androidTest/debug/*.apk
+            adb shell am instrument -w -r -e class com.slate.launcher.MindfulExtensionNotificationSmokeTest com.slate.launcher.test/androidx.test.runner.AndroidJUnitRunner > smoke-result.txt
+            cat smoke-result.txt
+            grep -F 'OK (1 test)' smoke-result.txt
