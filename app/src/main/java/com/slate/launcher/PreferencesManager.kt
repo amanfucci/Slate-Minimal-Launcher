@@ -61,6 +61,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_HOMESCREEN_VIEW = "homescreen_view"
         private const val KEY_SHORTCUT_HOME_ENABLED = "shortcut_home_enabled"
         private const val KEY_SHORTCUT_HOME_APPS = "shortcut_home_apps"
+        private const val KEY_SHORTCUT_CIRCLE_APP = "shortcut_circle_app"
         private const val KEY_ALPHA_FAST_SCROLL = "alpha_fast_scroll"
         private const val KEY_HIDDEN_APPS_SECURITY = "hidden_apps_security_enabled"
         private const val KEY_SHOW_WORK_APPS = "show_work_apps"
@@ -325,6 +326,10 @@ class PreferencesManager(context: Context) {
             ?.lineSequence()?.filter(String::isNotEmpty)?.distinct()?.toList().orEmpty()
         set(value) = devicePrefs.edit()
             .putString(KEY_SHORTCUT_HOME_APPS, value.joinToString("\n")).apply()
+
+    var shortcutCircleApp: String?
+        get() = devicePrefs.getString(KEY_SHORTCUT_CIRCLE_APP, null)
+        set(value) = devicePrefs.edit().putString(KEY_SHORTCUT_CIRCLE_APP, value).apply()
 
     var pinnedApps: Set<String>
         get() = prefs.getStringSet(KEY_PINNED_APPS, emptySet()) ?: emptySet()

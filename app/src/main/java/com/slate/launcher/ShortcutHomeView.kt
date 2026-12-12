@@ -31,6 +31,7 @@ import kotlin.math.roundToInt
 
 internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
     private val page = LayoutInflater.from(context).inflate(R.layout.view_shortcut_home, this)
+    private val circle = page.findViewById<View>(R.id.shortcutCircle)
     private val clock = page.findViewById<TextClock>(R.id.shortcutClock)
     private val date = page.findViewById<TextClock>(R.id.shortcutDate)
     private val battery = page.findViewById<ShortcutBatteryRing>(R.id.shortcutBattery)
@@ -82,7 +83,9 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         touch: (Boolean, MotionEvent) -> Unit,
         showLibrary: () -> Unit,
         openDialer: () -> Unit,
-        openCamera: () -> Unit
+        openCamera: () -> Unit,
+        openCircle: () -> Unit,
+        configureCircle: () -> Unit
     ) {
         fun bind(view: View, action: () -> Unit) {
             view.setOnClickListener { action() }
@@ -92,7 +95,17 @@ internal class ShortcutHomeView(context: Context) : FrameLayout(context) {
         bind(empty, showLibrary)
         bind(dialer, openDialer)
         bind(camera, openCamera)
+        bind(circle, openCircle)
+        circle.setOnLongClickListener { configureCircle(); true }
         scroll.setOnTouchListener { _, event -> touch(false, event); false }
+    }
+
+    fun updateCircleTarget(label: String?) {
+        circle.contentDescription = if (label == null) {
+            context.getString(R.string.shortcut_circle_unassigned)
+        } else {
+            context.getString(R.string.shortcut_circle_assigned, label)
+        }
     }
 
     val contentScrollY: Int get() = scroll.scrollY
