@@ -16,11 +16,12 @@ android {
     compileSdk = 36
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.slate.launcher"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.6"
+        versionCode = 10
+        versionName = "1.8"
     }
 
     signingConfigs {
@@ -40,6 +41,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-mindful-preview.1"
+        }
+
         release {
             // findByName returns null when the signing config wasn't created (no keystore);
             // assigning null leaves the release APK unsigned for F-Droid's signing step.
@@ -121,6 +127,9 @@ val copyPrivacyPolicy by tasks.registering(Copy::class) {
 tasks.named("preBuild").configure { dependsOn(copyPrivacyPolicy) }
 
 dependencies {
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
     testImplementation(libs.junit)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)

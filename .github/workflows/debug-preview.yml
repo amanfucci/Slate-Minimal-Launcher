@@ -1,0 +1,118 @@
+name: Build and test Slate mindful debug preview
+
+on:
+  push:
+    branches: ['preview/mindful-sessions']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/slate-central-mirror.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              def repositories = [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories]
+              repositories.each { handler ->
+                  handler.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url?.host == "repo.maven.apache.org") {
+                          repo.url = "https://maven-central.storage-download.googleapis.com/maven2"
+                      }
+                  }
+              }
+          }
+          GRADLE
+      - name: Test and assemble debug APK
+        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify and package the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk_tools="$ANDROID_HOME/build-tools/36.0.0"
+          apks=(app/build/outputs/apk/debug/*.apk)
+          test "${#apks[@]}" -eq 1
+          mkdir -p dist
+          cp "${apks[0]}" dist/Slate-Minimal-Launcher-1.8-mindful-preview.1-debug.apk
+          cd dist
+          "$sdk_tools/apksigner" verify --print-certs ./*.apk
+          badging=$("$sdk_tools/aapt" dump badging ./*.apk)
+          printf '%s\n' "$badging" | grep -F "package: name='com.slate.launcher.preview' versionCode='10' versionName='1.8-mindful-preview.1'"
+          sha256sum ./*.apk > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > source-commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slate-mindful-debug
+          path: dist/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slate-mindful-test-apk
+          path: app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+
+  android-smoke:
+    name: Android 15 · ${{ matrix.flow }}
+    needs: debug
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flow: Shortcut home and backup
+            test: ShortcutHomeSmokeTest
+            result: OK (2 tests)
+          - flow: Reminder and expiry
+            test: MindfulSessionSmokeTest
+            result: OK (1 test)
+          - flow: Launch and extension delay
+            test: MindfulDelaySmokeTest
+            result: OK (1 test)
+          - flow: Background extension
+            test: MindfulExtensionNotificationSmokeTest
+            result: OK (1 test)
+          - flow: Cooldown and reopening
+            test: MindfulCooldownSmokeTest
+            result: OK (1 test)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: slate-mindful-debug
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: slate-mindful-test-apk
+          path: tests
+      - name: Enable the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install dist/Slate-Minimal-Launcher-1.8-mindful-preview.1-debug.apk
+            adb install tests/*.apk
+            adb shell am instrument -w -r -e class com.slate.launcher.${{ matrix.test }} com.slate.launcher.preview.test/androidx.test.runner.AndroidJUnitRunner > smoke-result.txt
+            cat smoke-result.txt
+            grep -F '${{ matrix.result }}' smoke-result.txt
