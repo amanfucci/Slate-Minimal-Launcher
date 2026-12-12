@@ -1,0 +1,73 @@
+name: Capture Slate launcher screenshots
+on:
+  push:
+    branches: ['ci/slate-classic-screenshots']
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tooling
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 19ac566987a2a065fa79e52193eeae8cc1f07249
+          path: source
+          persist-credentials: false
+      - run: test "$(git -C source rev-parse 'HEAD^{tree}')" = 242d9707af7a7aacb1e4243660a5bc12f85a1aff
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: python3 tooling/.github/classic-capture/install-smoke-test.py source
+      - name: Use Google's Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/slate-central-mirror.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              def repositories = [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories]
+              repositories.each { handler ->
+                  handler.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url?.host == "repo.maven.apache.org") {
+                          repo.url = "https://maven-central.storage-download.googleapis.com/maven2"
+                      }
+                  }
+              }
+          }
+          GRADLE
+      - run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        working-directory: source
+      - name: Enable the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_7
+          disable-animations: true
+          script: |
+            adb install source/app/build/outputs/apk/debug/*.apk
+            adb install source/app/build/outputs/apk/androidTest/debug/*.apk
+            mkdir -p captures
+            adb shell am instrument -w -r -e class com.slate.launcher.SlateClassicCapture com.slate.launcher.test/androidx.test.runner.AndroidJUnitRunner > captures/diagnostics.txt || true
+            cat captures/diagnostics.txt
+            adb exec-out run-as com.slate.launcher tar -C cache/classic-capture -cf - . | tar -xf - -C captures
+            test -f captures/01-shortcut-home.png
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slate-classic-screenshots
+          path: captures/
+          if-no-files-found: warn
