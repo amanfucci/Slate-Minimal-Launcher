@@ -16,3 +16,18 @@ Use the fork's default branch `master` as the base for follow-up work. Keep fork
 | [Add Custom Button Shortcut](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/10) | Reuse the Customize action and PIN gate. Coordinate bottom insets and hit areas with Shortcuts Transition and the alphabetical rail. |
 
 Use the [README](README.md) to verify existing launcher behavior. Keep the one-finger vertical gestures, hidden-app rules, and work-profile launch boundaries covered when editing shared handlers.
+
+## Mindful app sessions
+
+Develop the reminder first. Share one profile-aware launch gate, duration picker and session-expiry event. Keep launch countdowns and app session deadlines separate.
+
+| Issue and feature branch | Base for implementation |
+| --- | --- |
+| [#21 In App Time Reminder](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/21) · `issue/21-in-app-time-reminder` | `master`. Own the gate, duration picker, timer state and expiry event. |
+| [#23 Mindful Launch Delay](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/23) · `issue/23-mindful-launch-delay` | #21. Own the reusable progress countdown and use the shared duration picker. |
+| [#24 Block when time is over](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/24) · `issue/24-block-when-time-is-over` | #21. Own cooldown state and the blocked-launch response. Check a running cooldown before the launch delay. |
+| [#22 Mindful Extension Delay](https://github.com/amanfucci/Slate-Minimal-Launcher/issues/22) · `issue/22-mindful-extension-delay` | #23, which includes #21. Reuse its countdown UI for the expiry flow. Coordinate with #24 when combining expiry policies. |
+
+The initial branch refs share this documentation baseline. When dependent coding starts, stack each feature on its listed implementation base or use `master` once the prerequisite is merged. Test the combined settings. The proposed combined policy offers an enabled extension first and starts an enabled cooldown when the user declines. Define behavior for a failed or unavailable prompt using the reminder fallback.
+
+Use the existing profile and PIN boundaries. Verify background activity and return-to-Home behavior on Android and describe the limitations in Settings. Treat cooldown enforcement as scoped to Slate launches. [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
