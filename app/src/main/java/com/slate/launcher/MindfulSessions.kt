@@ -54,6 +54,12 @@ internal object MindfulSessions {
         val now = SystemClock.elapsedRealtime()
         val (expired, pending) = load(app).partition { it.deadlineElapsedMs <= now }
         if (expired.isNotEmpty()) {
+            if (prefs.expiryPolicy == MindfulExpiryPolicy.EXIT_AND_BLOCK) {
+                val cooldowns = MindfulCooldowns(app)
+                // Record cooldowns before consuming their sessions. Reconciliation can retry using
+                // the same deadline if Android kills the process between the two writes.
+                expired.forEach { cooldowns.start(it.appKey, it.deadlineElapsedMs, prefs.cooldownMinutes) }
+            }
             // Consume expiry first, so an alarm and the in-process callback cannot both dispatch it.
             save(app, pending)
             expired.forEach { dispatchExpiry(app, it) }
@@ -63,6 +69,14 @@ internal object MindfulSessions {
 
     private fun dispatchExpiry(context: Context, session: MindfulSession) {
         val prefs = MindfulPrefs(context)
+        if (prefs.expiryPolicy == MindfulExpiryPolicy.EXIT_AND_BLOCK) {
+            val stillBlocked = MindfulCooldowns(context).remainingMinutes(session.appKey) > 0
+            if (!stillBlocked || !MainActivity.returnToHomeIfFocused()) {
+                MindfulNotifier.post(context, session)
+            }
+            return
+        }
+
         if (prefs.expiryPolicy == MindfulExpiryPolicy.ONLY_REMIND) {
             MindfulNotifier.post(context, session)
         }

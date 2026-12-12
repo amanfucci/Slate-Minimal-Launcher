@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -166,6 +167,7 @@ class MindfulReminderActivity : AppCompatActivity() {
 
     private fun expiryChoices(): List<Pair<MindfulExpiryPolicy, Int>> = listOf(
         MindfulExpiryPolicy.ONLY_REMIND to R.string.mindful_only_remind,
+        MindfulExpiryPolicy.EXIT_AND_BLOCK to R.string.mindful_exit_and_block,
     )
 
     private fun renderExpiryOptions(settings: LinearLayout) {
@@ -179,6 +181,7 @@ class MindfulReminderActivity : AppCompatActivity() {
         }
 
         val group = RadioGroup(this)
+        var cooldownChoice: AppCompatRadioButton? = null
         for ((policy, title) in choices) {
             val choice = AppCompatRadioButton(this).apply {
                 id = View.generateViewId()
@@ -189,11 +192,47 @@ class MindfulReminderActivity : AppCompatActivity() {
                 buttonTintList = ColorStateList.valueOf(ink)
                 setPaddingRelative(dp(4), 0, dp(8), 0)
             }
+            if (policy == MindfulExpiryPolicy.EXIT_AND_BLOCK) {
+                cooldownChoice = choice
+                choice.text = getString(title, mindfulPrefs.cooldownMinutes)
+            }
             group.addView(choice)
             if (mindfulPrefs.expiryPolicy == policy) group.check(choice.id)
             choice.setOnClickListener { mindfulPrefs.expiryPolicy = policy }
         }
         settings.addView(group)
+        cooldownChoice?.let { choice ->
+            val editor = cooldownEditor(choice)
+            settings.addView(editor)
+            editor.visibility = if (choice.isChecked) View.VISIBLE else View.GONE
+            group.setOnCheckedChangeListener { _, checkedId ->
+                editor.visibility = if (checkedId == choice.id) View.VISIBLE else View.GONE
+            }
+        }
+    }
+
+    private fun cooldownEditor(choice: AppCompatRadioButton) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPaddingRelative(dp(36), 0, 0, dp(8))
+        val minutes = AppCompatEditText(context).apply {
+            id = View.generateViewId()
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine()
+            setTextColor(ink)
+            backgroundTintList = ColorStateList.valueOf(muted)
+            setText(mindfulPrefs.cooldownMinutes.toString())
+            doAfterTextChanged { text ->
+                val duration = text?.toString()?.toIntOrNull()?.takeIf { it > 0 }
+                error = if (duration == null) getString(R.string.mindful_cooldown_invalid_duration) else null
+                if (duration != null) {
+                    mindfulPrefs.cooldownMinutes = duration
+                    choice.text = getString(R.string.mindful_exit_and_block, duration)
+                }
+            }
+        }
+        addView(label(R.string.mindful_cooldown_duration, 14f).apply { labelFor = minutes.id })
+        addView(minutes, LinearLayout.LayoutParams(dp(112), dp(48)))
+        addView(label(R.string.mindful_cooldown_scope, 14f).apply { setTextColor(muted) })
     }
 
     private fun renderAppRows() {

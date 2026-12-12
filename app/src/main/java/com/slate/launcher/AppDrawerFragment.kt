@@ -1224,8 +1224,12 @@ class AppDrawerFragment : Fragment() {
     }
 
     fun returnToShortcutHome() {
-        if (view == null || !prefs.shortcutHomeEnabled) return
-        shortcutHomeEnabled = true
+        if (view != null && prefs.shortcutHomeEnabled) returnToLauncherHome()
+    }
+
+    internal fun returnToLauncherHome(): Boolean {
+        if (view == null) return false
+        shortcutHomeEnabled = prefs.shortcutHomeEnabled
         reorderingShortcuts = false
         if (isSearchOpen) closeSearch()
         if (isSelecting) clearSelection()
@@ -1235,7 +1239,8 @@ class AppDrawerFragment : Fragment() {
             buildAppList()
         }
         scrollView.scrollTo(0, 0)
-        showShortcutPage(ShortcutPage.HOME)
+        showShortcutPage(if (shortcutHomeEnabled) ShortcutPage.HOME else ShortcutPage.LIBRARY)
+        return true
     }
 
     private fun showShortcutPage(page: ShortcutPage) {

@@ -10,6 +10,7 @@ internal data class MindfulTarget(
 
 internal enum class MindfulExpiryPolicy {
     ONLY_REMIND,
+    EXIT_AND_BLOCK,
 }
 
 internal class MindfulPrefs(context: Context) {
@@ -19,7 +20,10 @@ internal class MindfulPrefs(context: Context) {
         get() = store.getBoolean("active", false)
         set(value) {
             store.edit().putBoolean("active", value).apply()
-            if (!value) MindfulSessions.clear(context.applicationContext)
+            if (!value) {
+                MindfulSessions.clear(context.applicationContext)
+                MindfulCooldowns(context).clear()
+            }
         }
 
     var expiryPolicy: MindfulExpiryPolicy
@@ -28,6 +32,10 @@ internal class MindfulPrefs(context: Context) {
             ?: MindfulExpiryPolicy.ONLY_REMIND
         set(value) = store.edit().putString("expiry_policy", value.name).apply()
 
+    var cooldownMinutes: Int
+        get() = store.getInt("cooldown_minutes", 5).coerceAtLeast(1)
+        set(value) = store.edit().putInt("cooldown_minutes", value).apply()
+
     fun appliesTo(target: MindfulTarget): Boolean =
         target.appKey in store.getStringSet("apps", emptySet()).orEmpty()
 
@@ -35,7 +43,10 @@ internal class MindfulPrefs(context: Context) {
         val apps = store.getStringSet("apps", emptySet()).orEmpty().toMutableSet()
         if (enabled) apps.add(target.appKey) else apps.remove(target.appKey)
         store.edit().putStringSet("apps", apps).apply()
-        if (!enabled) MindfulSessions.cancel(context.applicationContext, target.appKey)
+        if (!enabled) {
+            MindfulSessions.cancel(context.applicationContext, target.appKey)
+            MindfulCooldowns(context).clear(target.appKey)
+        }
     }
 
     private val context = context.applicationContext

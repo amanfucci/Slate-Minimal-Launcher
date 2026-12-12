@@ -28,6 +28,7 @@ internal object MindfulLaunchGate {
         val prefs = MindfulPrefs(activity)
         if (prefs.active) MindfulSessions.reconcile(activity)
         if (!prefs.active || !prefs.appliesTo(target)) return launch()
+        if (showCooldownIfNeeded(activity, target)) return true
 
         if (!MindfulNotifier.isAvailable(activity)) {
             val dialog = AlertDialog.Builder(activity)
@@ -46,6 +47,21 @@ internal object MindfulLaunchGate {
         return true
     }
 
+    private fun showCooldownIfNeeded(activity: FragmentActivity, target: MindfulTarget): Boolean {
+        val minutes = MindfulCooldowns(activity).remainingMinutes(target.appKey)
+        if (minutes == 0) return false
+        val message = activity.resources.getQuantityString(R.plurals.mindful_app_blocked, minutes, minutes)
+        val dialog = SlateListDialog(
+            context = activity,
+            title = message,
+            items = listOf(activity.getString(R.string.mindful_go_back)),
+            bgColor = PreferencesManager(activity).backgroundColor,
+        ) { _, _ -> }
+        dialog.show()
+        trackDialog(activity, dialog)
+        return true
+    }
+
     private fun showDurationPicker(
         activity: FragmentActivity,
         target: MindfulTarget,
@@ -54,7 +70,8 @@ internal object MindfulLaunchGate {
         trackDialog(
             activity,
             MindfulDurationDialog.show(activity, target.displayName) { minutes ->
-                if (MindfulNotifier.isAvailable(activity) && launch()) {
+                MindfulSessions.reconcile(activity)
+                if (!showCooldownIfNeeded(activity, target) && MindfulNotifier.isAvailable(activity) && launch()) {
                     MindfulSessions.start(activity, target, minutes)
                 }
             },
