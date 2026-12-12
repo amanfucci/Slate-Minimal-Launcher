@@ -12,4 +12,5 @@
     <string name="mindful_menu_enable">Enable in-app time reminder</string>
     <string name="mindful_menu_disable">Disable in-app time reminder</string>
     <string name="mindful_menu_enable_master">Turn on In-app time reminder in Settings to use this selection.</string>
+    <string name="mindful_hidden_work_recents">Android may show hidden work apps in Recents. To open one here, enable Keep hidden apps in Recents in Security settings.</string>
 </resources>

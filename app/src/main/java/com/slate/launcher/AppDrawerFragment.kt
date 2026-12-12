@@ -202,7 +202,8 @@ class AppDrawerFragment : Fragment() {
             touchForwarder = { event ->
                 if (event.action == MotionEvent.ACTION_DOWN) touchStartedOnApp = false
                 singleFingerDetector.onTouchEvent(event)
-            }
+            },
+            launchPinnedShortcut = ::launchShortcut,
         )
 
         setupSearch()
@@ -1182,27 +1183,14 @@ class AppDrawerFragment : Fragment() {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try { startActivity(intent); true } catch (_: Exception) { false }
             }
-            is GestureAction.OpenApp           -> {
+            is GestureAction.OpenApp -> {
+                if (action.key in prefs.hiddenApps) return false
                 val serial = AppKey.serialOf(action.key)
-                val pkg = AppKey.packageOf(action.key)
                 if (serial == null) {
-                    val intent = requireContext().packageManager.getLaunchIntentForPackage(pkg)
-                    if (intent != null) { startActivity(intent); true } else false
-                } else if (!prefs.showWorkApps) {
-                    // Work apps are switched off, so "off" has to mean off at every surface -
-                    // including a gesture the user bound while they were on.
-                    false
+                    launchVisiblePackage(action.key)
                 } else {
-                    val handle = WorkProfiles.handleForSerial(requireContext(), serial)
-                    val launcher = launcherApps()
-                    val component = if (handle == null || launcher == null) null else
-                        runCatching {
-                            launcher.getActivityList(pkg, handle).firstOrNull()?.componentName
-                        }.getOrNull()
-                    if (component == null || handle == null) false else
-                        runCatching {
-                            launcher?.startMainActivity(component, handle, null, null)
-                        }.isSuccess
+                    val app = repository.getAllApps().firstOrNull { it.key == action.key }
+                    app != null && launchApp(app, exactActivity = true)
                 }
             }
         }
@@ -1332,17 +1320,24 @@ class AppDrawerFragment : Fragment() {
             enabled = prefs.lockLongPressMenusEnabled,
             title = getString(R.string.pin_title_app_menu),
             onSuccess = {
+                val reminderPrefs = MindfulPrefs(requireContext())
+                val target = MindfulTarget(app.key, app.displayLabel(prefs.workMarkerStyle))
+                val hasReminder = reminderPrefs.appliesTo(target)
                 SlateListDialog(
                     context = requireContext(),
                     title = app.displayLabel(prefs.workMarkerStyle),
                     items = listOf(
                         getString(R.string.menu_remove_home_shortcut),
-                        getString(R.string.menu_reorder_home_shortcuts)
+                        getString(R.string.menu_reorder_home_shortcuts),
+                        getString(if (hasReminder) R.string.mindful_menu_disable else R.string.mindful_menu_enable),
                     ),
                     bgColor = prefs.backgroundColor
                 ) { index, _ ->
-                    if (index == 0) setHomeShortcut(app, enabled = false)
-                    else setShortcutReordering(true)
+                    when (index) {
+                        0 -> setHomeShortcut(app, enabled = false)
+                        1 -> setShortcutReordering(true)
+                        2 -> setAppReminder(reminderPrefs, target, enabled = !hasReminder)
+                    }
                 }.show()
             }
         )
@@ -2071,16 +2066,46 @@ class AppDrawerFragment : Fragment() {
     private fun launcherApps() = PinnedShortcutStore.launcherApps(requireContext())
 
     private fun launchShortcut(shortcut: PinnedShortcut) {
-        if (isSearchOpen) closeSearch()
-        val ok = PinnedShortcutStore.startShortcut(launcherApps(), shortcut)
-        if (!ok) {
-            Toast.makeText(
-                requireContext(),
-                getString(R.string.shortcut_no_longer_available),
-                Toast.LENGTH_SHORT
-            ).show()
-            PinnedShortcutStore.refreshOne(prefs, launcherApps(), shortcut)
-            buildAppList()
+        val key = shortcut.sourcePackage
+        if (!canLaunchVisibleKey(key)) return
+        val host = activity ?: return
+        MindfulLaunchGate.request(host, targetForPackage(key)) {
+            if (!canLaunchVisibleKey(key)) return@request false
+            val ok = PinnedShortcutStore.startShortcut(launcherApps(), shortcut)
+            if (ok) {
+                if (isSearchOpen) closeSearch()
+            } else {
+                Toast.makeText(
+                    requireContext(),
+                    getString(R.string.shortcut_no_longer_available),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                PinnedShortcutStore.refreshOne(prefs, launcherApps(), shortcut)
+                buildAppList()
+            }
+            ok
+        }
+    }
+
+    private fun targetForPackage(key: String) = MindfulTarget(
+        key, prefs.getAppCustomName(key) ?: appLabelFor(key) ?: key,
+    )
+
+    private fun canLaunchVisibleKey(key: String): Boolean =
+        isAdded && view != null && key !in prefs.hiddenApps
+
+    private fun launchVisiblePackage(packageName: String): Boolean {
+        if (!canLaunchVisibleKey(packageName)) return false
+        val host = activity ?: return false
+        return MindfulLaunchGate.request(host, targetForPackage(packageName)) {
+            if (!canLaunchVisibleKey(packageName)) return@request false
+            val started = launchWithFeedback {
+                val intent = requireContext().packageManager.getLaunchIntentForPackage(packageName)
+                startActivity(requireNotNull(intent))
+                true
+            }
+            if (started && isSearchOpen) closeSearch()
+            started
         }
     }
 
@@ -2117,19 +2142,7 @@ class AppDrawerFragment : Fragment() {
                     PinnedShortcutStore.refreshOne(prefs, launcherApps(), shortcut)
                     buildAppList()
                 }
-                ShortcutMenuAction.OPEN_SOURCE_APP -> {
-                    val intent = requireContext().packageManager
-                        .getLaunchIntentForPackage(shortcut.sourcePackage)
-                    if (intent != null) {
-                        runCatching { startActivity(intent) }
-                    } else {
-                        Toast.makeText(
-                            requireContext(),
-                            getString(R.string.home_app_not_installed),
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
+                ShortcutMenuAction.OPEN_SOURCE_APP -> launchVisiblePackage(shortcut.sourcePackage)
             }
         }.show()
     }
@@ -2256,41 +2269,45 @@ class AppDrawerFragment : Fragment() {
     }
 
     private fun canLaunchVisibleApp(app: AppInfo): Boolean =
-        isAdded && view != null && app.key !in prefs.hiddenApps &&
-            (app.profile == null || prefs.showWorkApps)
+        canLaunchVisibleKey(app.key) && (app.profile == null || prefs.showWorkApps)
 
-    private fun launchAppNow(app: AppInfo, exactActivity: Boolean): Boolean {
+    internal fun launchAppNow(app: AppInfo, exactActivity: Boolean = false): Boolean {
         if (!canLaunchVisibleApp(app)) return false
-        val profile = app.profile
-        val quietBeforeDispatch = profile != null &&
-            (requireContext().getSystemService(android.os.UserManager::class.java)
-                .isQuietModeEnabled(profile.handle))
-        val started = runCatching {
+        val started = launchWithFeedback {
+            val profile = app.profile
             if (profile != null) {
-                // Android owns the quiet-profile prompt and subsequent handoff.
-                requireNotNull(launcherApps()).startMainActivity(
-                    ComponentName(app.packageName, app.activityName), profile.handle, null, null,
-                )
+                launchWorkActivity(ComponentName(app.packageName, app.activityName), profile.handle)
             } else {
                 val intent = if (exactActivity) {
                     Intent.makeMainActivity(ComponentName(app.packageName, app.activityName))
                 } else requireContext().packageManager.getLaunchIntentForPackage(app.packageName)
-                requireNotNull(intent)
-                startActivity(intent)
+                startActivity(requireNotNull(intent))
+                true
             }
-        }.isSuccess
-        if (!started) {
+        }
+        if (started) {
+            prefs.incrementUsage(app.key)
+            SlateNotificationService.clearHighlight(app.key)
+            if (isSearchOpen) closeSearch()
+        }
+        return started
+    }
+
+    private fun launchWorkActivity(component: ComponentName, handle: android.os.UserHandle): Boolean {
+        val quietBeforeDispatch = requireContext().getSystemService(android.os.UserManager::class.java)
+            .isQuietModeEnabled(handle)
+        requireNotNull(launcherApps()).startMainActivity(component, handle, null, null)
+        // Android may show a quiet-profile confirmation instead of opening the app.
+        return !quietBeforeDispatch
+    }
+
+    private inline fun launchWithFeedback(start: () -> Boolean): Boolean =
+        runCatching(start).getOrElse {
             Toast.makeText(
                 requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT,
             ).show()
-            return false
+            false
         }
-        if (quietBeforeDispatch) return false
-        prefs.incrementUsage(app.key)
-        SlateNotificationService.clearHighlight(app.key)
-        if (isSearchOpen) closeSearch()
-        return true
-    }
 
     /**
      * The entries of the app long-press menu. A menu is built as a list of these and the one
@@ -2428,15 +2445,17 @@ class AppDrawerFragment : Fragment() {
                 AppMenuAction.CUSTOM_COLOR -> showAppColorPicker(app)
                 AppMenuAction.RENAME -> showRenameDialog(app)
                 AppMenuAction.SELECT -> startSelecting(app)
-                AppMenuAction.ENABLE_REMINDER -> {
-                    reminderPrefs.setAppliesTo(target, true)
-                    if (!reminderPrefs.active) {
-                        Toast.makeText(requireContext(), R.string.mindful_menu_enable_master, Toast.LENGTH_LONG).show()
-                    }
-                }
-                AppMenuAction.DISABLE_REMINDER -> reminderPrefs.setAppliesTo(target, false)
+                AppMenuAction.ENABLE_REMINDER -> setAppReminder(reminderPrefs, target, enabled = true)
+                AppMenuAction.DISABLE_REMINDER -> setAppReminder(reminderPrefs, target, enabled = false)
             }
         }.show()
+    }
+
+    private fun setAppReminder(reminders: MindfulPrefs, target: MindfulTarget, enabled: Boolean) {
+        reminders.setAppliesTo(target, enabled)
+        if (enabled && !reminders.active) {
+            Toast.makeText(requireContext(), R.string.mindful_menu_enable_master, Toast.LENGTH_LONG).show()
+        }
     }
 
     /**
@@ -3652,49 +3671,41 @@ class AppDrawerFragment : Fragment() {
         parent.show()
     }
 
-    /**
-     * Launch a package from the Hidden Apps dialog. Mirrors [launchApp] but accepts a raw
-     * package - the Hidden Apps dialog tracks (displayName, pkg) pairs rather than full
-     * [AppInfo] objects. The null-intent branch is defensive: the list is filtered for
-     * installed apps at open time, so this only trips if an uninstall raced with the tap.
-     */
+    /** The caller already passed the Hidden Apps authentication gate. */
     private fun launchHiddenApp(key: String) {
-        // Usage count is deliberately NOT incremented for hidden launches. Hidden apps are
-        // filtered out of AppRepository.getAllApps() (in the shared enumerator), so the count
-        // has no effect on the main list, search, or sort-by-usage. Its only remaining consumer is the folder
-        // font-size weighting in sizeForItem() - which would visibly grow the containing
-        // folder's font on every hidden launch and leak activity to anyone glancing at the
-        // home screen.
-        SlateNotificationService.clearHighlight(key)
-        val intent = requireContext().packageManager
-            .getLaunchIntentForPackage(AppKey.packageOf(key))
-        if (intent == null) {
-            Toast.makeText(
-                requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        // Privacy: keep hidden-app launches off the system Recents / Overview screen so a
-        // coworker glancing at Recents can't see what hidden app was opened. The flag applies
-        // at task-creation time; if the target app uses launchMode="singleTask" and already
-        // has a live task in Recents from before, that existing task is reused and stays
-        // visible - public APIs don't let a third-party launcher remove another app's task.
-        // The FAQ explains the one-time-swipe mitigation to the user.
-        //
-        // The flag costs more than visibility: from Android 9 the system trims an excluded task
-        // once it falls behind home, and trimming FINISHES its activities, so switching away
-        // destroys the app and anything typed into it. keepHiddenAppsInRecents lets a user who
-        // needs that state preserved opt out. Default false, and gated behind an explicit
-        // consent dialog in Settings, so the privacy behaviour is unchanged unless chosen.
-        if (!prefs.keepHiddenAppsInRecents) {
-            intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-        }
-        runCatching { startActivity(intent) }
-            .onFailure {
-                Toast.makeText(
-                    requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT
-                ).show()
+        val host = activity ?: return
+        val target = MindfulTarget(key, getString(R.string.mindful_hidden_app), privateLabel = true)
+        MindfulLaunchGate.request(host, target) {
+            if (!isAdded || view == null || key !in prefs.hiddenApps) return@request false
+            val serial = AppKey.serialOf(key)
+            if (serial != null && !prefs.showWorkApps) return@request false
+
+            if (serial != null && !prefs.keepHiddenAppsInRecents) {
+                // LauncherApps.startMainActivity cannot apply the personal Intent's Recents flag.
+                Toast.makeText(requireContext(), R.string.mindful_hidden_work_recents, Toast.LENGTH_LONG).show()
+                return@request false
             }
+
+            // Hidden launches never affect the public usage count. Preference keys must resolve
+            // in their own profile, even when the personal profile has the same package.
+            SlateNotificationService.clearHighlight(key)
+            launchWithFeedback {
+                val pkg = AppKey.packageOf(key)
+                if (serial != null) {
+                    val handle = requireNotNull(WorkProfiles.handleForSerial(requireContext(), serial))
+                    val launcher = requireNotNull(launcherApps())
+                    val component = launcher.getActivityList(pkg, handle).first().componentName
+                    launchWorkActivity(component, handle)
+                } else {
+                    val intent = requireNotNull(requireContext().packageManager.getLaunchIntentForPackage(pkg))
+                    if (!prefs.keepHiddenAppsInRecents) {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
+                    }
+                    startActivity(intent)
+                    true
+                }
+            }
+        }
     }
 
     /**

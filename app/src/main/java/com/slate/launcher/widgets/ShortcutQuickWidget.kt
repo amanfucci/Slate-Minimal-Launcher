@@ -12,7 +12,7 @@ import com.slate.launcher.shortcuts.PinnedShortcutStore
  * ([com.slate.launcher.AppDrawerFragment]'s `createShortcutTextView`) so a shortcut pinned to
  * both destinations reads identically in either place.
  */
-class ShortcutQuickWidget(private val shortcut: PinnedShortcut) : QuickWidget() {
+class ShortcutQuickWidget(internal val shortcut: PinnedShortcut) : QuickWidget() {
 
     override val id: String get() = shortcut.id
     override fun displayName(context: Context): String = shortcut.pinnedLabel
