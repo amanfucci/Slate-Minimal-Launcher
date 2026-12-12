@@ -319,7 +319,9 @@ class AppDrawerFragment : Fragment() {
                     Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE),
                     R.string.shortcut_camera_unavailable
                 )
-            }
+            },
+            openCircle = ::openShortcutCircle,
+            configureCircle = ::configureShortcutCircle
         )
 
         scrollView.setOnTouchListener { _, event ->
@@ -1216,11 +1218,53 @@ class AppDrawerFragment : Fragment() {
     private fun renderShortcutHome(visibleApps: List<AppInfo>) {
         val byKey = visibleApps.associateBy(AppInfo::homeShortcutKey)
         val apps = prefs.shortcutHomeApps.mapNotNull(byKey::get)
+        shortcutHome.updateCircleTarget(
+            prefs.shortcutCircleApp?.let(byKey::get)?.displayLabel(prefs.workMarkerStyle)
+        )
         shortcutHome.render(
             apps, prefs, buildTypeface(), ::forwardShortcutTouch,
             openApp = { launchApp(it, exactActivity = true) },
             openMenu = ::showHomeShortcutMenu
         )
+    }
+
+    private fun openShortcutCircle() {
+        val key = prefs.shortcutCircleApp
+        val app = key?.let { target -> repository.getAllApps().firstOrNull { it.homeShortcutKey == target } }
+        if (app != null) {
+            launchApp(app, exactActivity = true)
+        } else {
+            val message = if (key == null) R.string.shortcut_circle_unassigned
+                else R.string.home_app_not_installed
+            Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun configureShortcutCircle() {
+        AuthGate.authenticatePinOnly(
+            activity = requireActivity(),
+            prefs = prefs,
+            pinManager = PinManager(prefs),
+            enabled = prefs.lockLongPressMenusEnabled,
+            title = getString(R.string.shortcut_circle_choose_app),
+            onSuccess = { showShortcutCirclePicker() }
+        )
+    }
+
+    private fun showShortcutCirclePicker() {
+        val apps = repository.getAllApps(forceAlphabetical = true)
+        val choices = listOf(null) + apps
+        SlateListDialog(
+            context = requireContext(),
+            title = getString(R.string.shortcut_circle_choose_app),
+            items = choices.map { it?.displayLabel(prefs.workMarkerStyle)
+                ?: getString(R.string.shortcut_circle_clear) },
+            bgColor = prefs.backgroundColor
+        ) { index, _ ->
+            val selected = choices[index]
+            prefs.shortcutCircleApp = selected?.homeShortcutKey
+            shortcutHome.updateCircleTarget(selected?.displayLabel(prefs.workMarkerStyle))
+        }.show()
     }
 
     private fun forwardShortcutTouch(onApp: Boolean, event: MotionEvent) {
