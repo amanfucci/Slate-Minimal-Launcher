@@ -66,6 +66,7 @@ class AppDrawerFragment : Fragment() {
     private lateinit var shortcutHome: ShortcutHomeView
     private var shortcutPage = ShortcutPage.LIBRARY
     private var shortcutHomeEnabled = false
+    private var reorderingShortcuts = false
 
     private lateinit var scrollView: ScrollView
     private lateinit var flowLayout: FlexboxLayout
@@ -299,7 +300,7 @@ class AppDrawerFragment : Fragment() {
         )
 
         shortcutPager.apply {
-            pagingEnabled = { shortcutHomeEnabled && !isSearchInUse() && !isSelecting }
+            pagingEnabled = { shortcutHomeEnabled && !isSearchInUse() && !isSelecting && !reorderingShortcuts }
             preparePage = { page ->
                 if (page == ShortcutPage.HOME) renderShortcutHome(repository.getAllApps())
             }
@@ -307,7 +308,10 @@ class AppDrawerFragment : Fragment() {
         }
         shortcutHome.bindActions(
             touch = ::forwardShortcutTouch,
-            showLibrary = { showShortcutPage(ShortcutPage.LIBRARY) },
+            showLibrary = {
+                if (reorderingShortcuts) setShortcutReordering(false)
+                else showShortcutPage(ShortcutPage.LIBRARY)
+            },
             openDialer = {
                 openShortcutUtility(
                     Intent(Intent.ACTION_DIAL),
@@ -336,6 +340,7 @@ class AppDrawerFragment : Fragment() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     when {
+                        reorderingShortcuts -> setShortcutReordering(false)
                         isSearchInUse() -> closeSearch()
                         isSelecting -> clearSelection()
                         currentFolderId != null -> exitFolder()
@@ -497,6 +502,7 @@ class AppDrawerFragment : Fragment() {
         fastScrollBubble.animate().cancel()
         quickStrip?.stop()
         shortcutHome.setBatteryUpdates(false)
+        reorderingShortcuts = false
         shortcutPager.setPage(shortcutPage)
     }
 
@@ -1194,6 +1200,7 @@ class AppDrawerFragment : Fragment() {
     fun returnToShortcutHome() {
         if (view == null || !prefs.shortcutHomeEnabled) return
         shortcutHomeEnabled = true
+        reorderingShortcuts = false
         if (isSearchOpen) closeSearch()
         if (isSelecting) clearSelection()
         if (currentFolderId != null) exitFolder()
@@ -1204,6 +1211,7 @@ class AppDrawerFragment : Fragment() {
     private fun showShortcutPage(page: ShortcutPage) {
         shortcutPage = page
         val showHome = page == ShortcutPage.HOME
+        if (!showHome) reorderingShortcuts = false
         shortcutPager.setPage(page)
         if (showHome) {
             shortcutHome.setInsets(shortcutInsets)
@@ -1221,11 +1229,14 @@ class AppDrawerFragment : Fragment() {
         shortcutHome.render(
             apps, prefs, buildTypeface(), ::forwardShortcutTouch,
             openApp = { launchApp(it, exactActivity = true) },
-            openMenu = ::showHomeShortcutMenu
+            openMenu = ::showHomeShortcutMenu,
+            reorder = reorderingShortcuts,
+            moveShortcut = ::moveHomeShortcut
         )
     }
 
     private fun forwardShortcutTouch(onApp: Boolean, event: MotionEvent) {
+        if (reorderingShortcuts) return
         if (event.actionMasked == MotionEvent.ACTION_DOWN) touchStartedOnApp = onApp
         singleFingerDetector.onTouchEvent(event)
     }
@@ -1241,11 +1252,33 @@ class AppDrawerFragment : Fragment() {
                 SlateListDialog(
                     context = requireContext(),
                     title = app.displayLabel(prefs.workMarkerStyle),
-                    items = listOf(getString(R.string.menu_remove_home_shortcut)),
+                    items = listOf(
+                        getString(R.string.menu_remove_home_shortcut),
+                        getString(R.string.menu_reorder_home_shortcuts)
+                    ),
                     bgColor = prefs.backgroundColor
-                ) { _, _ -> setHomeShortcut(app, enabled = false) }.show()
+                ) { index, _ ->
+                    if (index == 0) setHomeShortcut(app, enabled = false)
+                    else setShortcutReordering(true)
+                }.show()
             }
         )
+    }
+
+    private fun setShortcutReordering(enabled: Boolean) {
+        reorderingShortcuts = enabled
+        renderShortcutHome(repository.getAllApps())
+    }
+
+    private fun moveHomeShortcut(source: String, target: String) {
+        if (!reorderingShortcuts || source == target) return
+        val apps = repository.getAllApps()
+        val visibleKeys = apps.mapTo(hashSetOf(), AppInfo::homeShortcutKey)
+        val order = prefs.shortcutHomeApps
+        val reordered = moveVisibleShortcut(order, visibleKeys, source, target)
+        if (reordered == order) return
+        prefs.shortcutHomeApps = reordered
+        renderShortcutHome(apps)
     }
 
     private fun setHomeShortcut(app: AppInfo, enabled: Boolean) {

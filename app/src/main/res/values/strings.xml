@@ -617,4 +617,8 @@
     <string name="shortcut_battery_charging">Charging, %1$d%%</string>
     <string name="menu_add_home_shortcut">Add to shortcut home</string>
     <string name="menu_remove_home_shortcut">Remove from shortcut home</string>
+    <string name="menu_reorder_home_shortcuts">Reorder shortcuts</string>
+    <string name="shortcut_reorder_done">Done reordering</string>
+    <string name="shortcut_move_up">Move up</string>
+    <string name="shortcut_move_down">Move down</string>
 </resources>
