@@ -100,6 +100,12 @@ In Slate Settings, open **In-app time reminder** and enable **Mindful launch del
 
 The progress bar fills as the countdown runs. Once it finishes, choose 5, 10, or 15 minutes to open the app. **Close**, Android Back, or tapping outside either prompt cancels the launch.
 
+### Mindful extension delay
+
+Choose **Mindful extension delay** under **When time is over**. The extension countdown starts at 5 seconds and can be set from 3 to 60 seconds. After it finishes, choose 5, 10, or 15 minutes to open the app for another session. **Close**, Android Back, or tapping outside leaves Slate on Home. A new timer starts only after the app opens.
+
+When Slate is in the background, tap **Choose more time** on the reminder notification to open the countdown. Tapping the rest of the notification returns to Slate Home. Hidden apps and unavailable work-profile apps receive the generic reminder. [Android background activity launches](https://developer.android.com/guide/components/activities/background-starts)
+
 ---
 
 ## Privacy

@@ -30,7 +30,7 @@ Slate requests permission to read active notifications solely to highlight app l
 
 If you enable the reminder, Slate stores the app identifiers you select, their local Android profile identifiers when needed, and pending session deadlines on this device. These entries are excluded from Slate backups. Session timing begins when Slate hands off an approved app launch and measures elapsed time. Slate does not query usage history or read activity within the launched app.
 
-The reminder uses Android notification posting permission on Android 13 and later. This permission is separate from notification listener access. Reminder notifications contain a generic expiry message without an app or profile name. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission)
+The reminder uses Android notification posting permission on Android 13 and later. This permission is separate from notification listener access. Reminder notifications contain a generic expiry message without an app or profile name. The extension action uses a one-time request stored on this device to find the app again after you tap it. [Android notification permission](https://developer.android.com/develop/ui/views/notifications/notification-permission)
 
 ## Accessibility service
 

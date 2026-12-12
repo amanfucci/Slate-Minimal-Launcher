@@ -9,6 +9,7 @@ internal data class MindfulTarget(
 )
 
 internal enum class MindfulExpiryPolicy {
+    MINDFUL_EXTENSION,
     ONLY_REMIND,
 }
 
@@ -19,14 +20,24 @@ internal class MindfulPrefs(context: Context) {
         get() = store.getBoolean("active", false)
         set(value) {
             store.edit().putBoolean("active", value).apply()
-            if (!value) MindfulSessions.clear(context.applicationContext)
+            if (!value) {
+                MindfulSessions.clear(context.applicationContext)
+                MindfulExtension.invalidateAll(context)
+            }
         }
 
     var expiryPolicy: MindfulExpiryPolicy
         get() = MindfulExpiryPolicy.entries
             .firstOrNull { it.name == store.getString("expiry_policy", null) }
             ?: MindfulExpiryPolicy.ONLY_REMIND
-        set(value) = store.edit().putString("expiry_policy", value.name).apply()
+        set(value) {
+            store.edit().putString("expiry_policy", value.name).apply()
+            if (value != MindfulExpiryPolicy.MINDFUL_EXTENSION) MindfulExtension.invalidateAll(context)
+        }
+
+    var extensionDelaySeconds: Int
+        get() = store.getInt("extension_delay_seconds", 5).coerceIn(3, 60)
+        set(value) = store.edit().putInt("extension_delay_seconds", value.coerceIn(3, 60)).apply()
 
     var launchDelayEnabled: Boolean
         get() = store.getBoolean("launch_delay_enabled", false)
@@ -43,7 +54,10 @@ internal class MindfulPrefs(context: Context) {
         val apps = store.getStringSet("apps", emptySet()).orEmpty().toMutableSet()
         if (enabled) apps.add(target.appKey) else apps.remove(target.appKey)
         store.edit().putStringSet("apps", apps).apply()
-        if (!enabled) MindfulSessions.cancel(context.applicationContext, target.appKey)
+        if (!enabled) {
+            MindfulExtension.invalidate(context, target.appKey)
+            MindfulSessions.cancel(context.applicationContext, target.appKey)
+        }
     }
 
     private val context = context.applicationContext

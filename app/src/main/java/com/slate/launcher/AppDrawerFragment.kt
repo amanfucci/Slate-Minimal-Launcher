@@ -1212,8 +1212,12 @@ class AppDrawerFragment : Fragment() {
     }
 
     fun returnToShortcutHome() {
-        if (view == null || !prefs.shortcutHomeEnabled) return
-        shortcutHomeEnabled = true
+        if (view != null && prefs.shortcutHomeEnabled) returnToLauncherHome()
+    }
+
+    internal fun returnToLauncherHome(): Boolean {
+        if (view == null) return false
+        shortcutHomeEnabled = prefs.shortcutHomeEnabled
         reorderingShortcuts = false
         if (isSearchOpen) closeSearch()
         if (isSelecting) clearSelection()
@@ -1223,7 +1227,8 @@ class AppDrawerFragment : Fragment() {
             buildAppList()
         }
         scrollView.scrollTo(0, 0)
-        showShortcutPage(ShortcutPage.HOME)
+        showShortcutPage(if (shortcutHomeEnabled) ShortcutPage.HOME else ShortcutPage.LIBRARY)
+        return true
     }
 
     private fun showShortcutPage(page: ShortcutPage) {
@@ -2262,6 +2267,9 @@ class AppDrawerFragment : Fragment() {
         val target = MindfulTarget(app.key, app.displayLabel(prefs.workMarkerStyle))
         return MindfulLaunchGate.request(host, target) { launchAppNow(app, exactActivity) }
     }
+
+    internal fun resolveMindfulExtensionApp(appKey: String): AppInfo? =
+        if (isAdded && view != null) repository.findAvailableMindfulApp(appKey) else null
 
     private fun canLaunchVisibleApp(app: AppInfo): Boolean =
         canLaunchVisibleKey(app.key) && (app.profile == null || prefs.showWorkApps)

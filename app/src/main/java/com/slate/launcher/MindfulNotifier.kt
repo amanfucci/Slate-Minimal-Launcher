@@ -39,7 +39,11 @@ internal object MindfulNotifier {
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
         }
 
-    fun post(context: Context, session: MindfulSession) {
+    fun dismiss(context: Context, sessionId: String) {
+        context.getSystemService(NotificationManager::class.java).cancel(sessionId, NOTIFICATION_ID)
+    }
+
+    fun post(context: Context, session: MindfulSession, action: Notification.Action? = null) {
         if (!isAvailable(context)) return
         val toLauncher = PendingIntent.getActivity(
             context, 0,
@@ -55,7 +59,7 @@ internal object MindfulNotifier {
             .setContentIntent(toLauncher)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
             .setAutoCancel(true)
-            .build()
-        runCatching { manager(context).notify(session.id, NOTIFICATION_ID, notification) }
+        if (action != null) notification.addAction(action)
+        runCatching { manager(context).notify(session.id, NOTIFICATION_ID, notification.build()) }
     }
 }

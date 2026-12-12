@@ -35,8 +35,12 @@ internal object MindfulSessions {
         val session = MindfulSession(target.appKey, now, now + minutes * 60_000L, UUID.randomUUID().toString())
         val pending = load(app).filterNot { it.appKey == target.appKey } + session
         save(app, pending)
+        MindfulExtension.invalidate(app, target.appKey)
         reconcile(app)
     }
+
+    fun hasSession(context: Context, appKey: String): Boolean =
+        load(context).any { it.appKey == appKey }
 
     fun cancel(context: Context, appKey: String) {
         save(context, load(context).filterNot { it.appKey == appKey })
@@ -67,6 +71,10 @@ internal object MindfulSessions {
 
     private fun dispatchExpiry(context: Context, session: MindfulSession) {
         val prefs = MindfulPrefs(context)
+        if (prefs.expiryPolicy == MindfulExpiryPolicy.MINDFUL_EXTENSION) {
+            MindfulExtension.onExpiry(context, session)
+            return
+        }
         if (prefs.expiryPolicy == MindfulExpiryPolicy.ONLY_REMIND) {
             MindfulNotifier.post(context, session)
         }

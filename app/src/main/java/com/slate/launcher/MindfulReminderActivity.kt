@@ -187,9 +187,10 @@ class MindfulReminderActivity : AppCompatActivity() {
         settings: LinearLayout,
         title: Int,
         getSeconds: () -> Int,
-        setSeconds: (Int) -> Unit
+        setSeconds: (Int) -> Unit,
+        allowZero: Boolean = true,
     ): MaterialButton {
-        val options = listOf(0, 3, 5, 10, 15, 30, 60)
+        val options = listOf(0, 3, 5, 10, 15, 30, 60).filter { allowZero || it > 0 }
         fun durationLabel(seconds: Int) =
             resources.getQuantityString(R.plurals.mindful_delay_seconds, seconds, seconds)
 
@@ -220,6 +221,7 @@ class MindfulReminderActivity : AppCompatActivity() {
     }
 
     private fun expiryChoices(): List<Pair<MindfulExpiryPolicy, Int>> = listOf(
+        MindfulExpiryPolicy.MINDFUL_EXTENSION to R.string.mindful_extension_mode,
         MindfulExpiryPolicy.ONLY_REMIND to R.string.mindful_only_remind,
     )
 
@@ -233,10 +235,11 @@ class MindfulReminderActivity : AppCompatActivity() {
             return
         }
 
+        val extensionChoiceId = View.generateViewId()
         val group = RadioGroup(this)
         for ((policy, title) in choices) {
             val choice = AppCompatRadioButton(this).apply {
-                id = View.generateViewId()
+                id = if (policy == MindfulExpiryPolicy.MINDFUL_EXTENSION) extensionChoiceId else View.generateViewId()
                 minHeight = dp(48)
                 setText(title)
                 textSize = 16f
@@ -249,6 +252,27 @@ class MindfulReminderActivity : AppCompatActivity() {
             choice.setOnClickListener { mindfulPrefs.expiryPolicy = policy }
         }
         settings.addView(group)
+        renderExtensionOptions(settings, group.findViewById(extensionChoiceId))
+    }
+
+    private fun renderExtensionOptions(settings: LinearLayout, choice: AppCompatRadioButton) {
+        val duration = addDelayDuration(
+            settings,
+            R.string.mindful_extension_length,
+            getSeconds = { mindfulPrefs.extensionDelaySeconds },
+            setSeconds = { mindfulPrefs.extensionDelaySeconds = it },
+            allowZero = false,
+        )
+        val note = label(R.string.mindful_extension_limitations, 14f).apply { setTextColor(muted) }
+        settings.addView(note)
+
+        fun updateVisibility(selected: Boolean) {
+            val visibility = if (selected) View.VISIBLE else View.GONE
+            duration.visibility = visibility
+            note.visibility = visibility
+        }
+        choice.setOnCheckedChangeListener { _, selected -> updateVisibility(selected) }
+        updateVisibility(choice.isChecked)
     }
 
     private fun renderAppRows() {

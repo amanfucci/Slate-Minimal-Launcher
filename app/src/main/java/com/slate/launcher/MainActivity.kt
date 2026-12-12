@@ -40,6 +40,7 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        MindfulExtension.onNewIntent(this, intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
             MindfulLaunchGate.dismiss(this)
             (supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment)
@@ -70,6 +71,16 @@ class MainActivity : AppCompatActivity() {
         // Show the one-time guided tour (or resume an interrupted one). No-op if the user has
         // already completed or skipped at the current tour version.
         GuidedTourManager.resumeIfPending(this, prefs)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        if (!isFinishing) MindfulExtension.onResume(this)
+    }
+
+    override fun onPause() {
+        MindfulExtension.onPause(this)
+        super.onPause()
     }
 
     override fun onDestroy() {
