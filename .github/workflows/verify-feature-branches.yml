@@ -1,0 +1,35 @@
+name: Verify Slate issue branches
+on:
+  push:
+    branches: ['ci/slate-feature-verification']
+permissions:
+  contents: read
+jobs:
+  verify:
+    name: Issue ${{ matrix.issue }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - issue: 4
+            sha: b5f3ee55b49c1c45c5d45b0fe6ec19099dacf473
+          - issue: 6
+            sha: caa1445415c16b22e0419df4292e581aca8914b2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
