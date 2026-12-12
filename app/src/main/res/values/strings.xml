@@ -605,6 +605,8 @@
     <string name="symbol_arrow_up" translatable="false">↑</string>
     <string name="symbol_arrow_down" translatable="false">↓</string>
 
+    <string name="settings_high_contrast_separators">High-contrast separators</string>
+    <string name="settings_high_contrast_separators_summary">Divide library rows and use smaller alphabetical labels</string>
     <string name="settings_inline_folders">Expand folders inline</string>
     <string name="settings_inline_folders_summary">Show a folder’s apps below its name in the library</string>
     <string name="folder_state_expanded">Expanded</string>

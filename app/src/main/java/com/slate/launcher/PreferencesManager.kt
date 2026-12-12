@@ -58,6 +58,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_AWAITING_ACCESSIBILITY = "awaiting_accessibility_permission"
         private const val KEY_AWAITING_NOTIFICATION = "awaiting_notification_permission"
         private const val KEY_BATTERY_BANNER_DISMISSED = "battery_banner_dismissed_permanently"
+        private const val KEY_HIGH_CONTRAST_SEPARATORS = "high_contrast_separators"
         private const val KEY_INLINE_FOLDERS = "inline_folders"
         private const val KEY_HOMESCREEN_VIEW = "homescreen_view"
         private const val KEY_SHORTCUT_HOME_ENABLED = "shortcut_home_enabled"
@@ -378,6 +379,10 @@ class PreferencesManager(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_BATTERY_BANNER_DISMISSED, value).apply()
 
     /** "flow" (default, word-cloud) or "list" (minimal one-per-line). */
+    var highContrastSeparators: Boolean
+        get() = prefs.getBoolean(KEY_HIGH_CONTRAST_SEPARATORS, false)
+        set(value) = prefs.edit().putBoolean(KEY_HIGH_CONTRAST_SEPARATORS, value).apply()
+
     var inlineFolders: Boolean
         get() = prefs.getBoolean(KEY_INLINE_FOLDERS, false)
         set(value) = prefs.edit().putBoolean(KEY_INLINE_FOLDERS, value).apply()

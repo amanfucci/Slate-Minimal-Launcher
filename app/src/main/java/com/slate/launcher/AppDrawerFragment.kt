@@ -42,6 +42,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.core.graphics.ColorUtils
 import androidx.core.view.ViewCompat
 import androidx.core.view.doOnNextLayout
 import androidx.core.view.WindowInsetsCompat
@@ -108,6 +109,7 @@ class AppDrawerFragment : Fragment() {
     /** Null = main view; non-null = home is showing the contents of that folder. */
     private var currentFolderId: String? = null
     private var expandedFolderId: String? = null
+    private var libraryDividerColor: Int? = null
     private val fastScrollTargets = mutableMapOf<Char, View>()
 
     private data class LibraryRow(val item: HomeItem, val inlineMember: Boolean = false)
@@ -162,6 +164,7 @@ class AppDrawerFragment : Fragment() {
 
         scrollView = view.findViewById(R.id.scrollView)
         flowLayout = view.findViewById(R.id.appFlowLayout)
+        libraryDividerColor = null
         searchContainer = view.findViewById(R.id.searchContainer)
         searchInput = view.findViewById(R.id.searchInput)
         searchClose = view.findViewById(R.id.searchClose)
@@ -1335,6 +1338,7 @@ class AppDrawerFragment : Fragment() {
         val memberMarkerStyle = markerStyleFor(members, true)
         fastScrollTargets.clear()
         flowLayout.removeAllViews()
+        applyLibrarySeparators()
         if (prefs.homescreenView == PreferencesManager.VIEW_LIST) {
             renderListMode(rows, markerStyle, memberMarkerStyle)
         } else {
@@ -1438,6 +1442,31 @@ class AppDrawerFragment : Fragment() {
             )
             attachLibraryRow(row, tv)
         }
+    }
+
+    private fun applyLibrarySeparators() {
+        val enabled = prefs.highContrastSeparators
+        fastScroll.compactLabels = enabled
+        val dividerColor = if (enabled) {
+            val bg = ColorUtils.setAlphaComponent(parseColorSafe(prefs.backgroundColor), 255)
+            val blackContrast = ColorUtils.calculateContrast(Color.BLACK, bg)
+            val whiteContrast = ColorUtils.calculateContrast(Color.WHITE, bg)
+            if (blackContrast >= whiteContrast) Color.BLACK else Color.WHITE
+        } else null
+        if (dividerColor == libraryDividerColor) return
+        libraryDividerColor = dividerColor
+        val separator = dividerColor?.let {
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(it)
+                setSize(1, (resources.displayMetrics.density + 0.5f).toInt().coerceAtLeast(1))
+            }
+        }
+        // Flexbox draws between list items in COLUMN mode and between wrapped lines in ROW
+        // mode. No extra child views means no extra touch/accessibility targets or index items.
+        flowLayout.setDividerDrawableHorizontal(separator)
+        flowLayout.setShowDividerHorizontal(
+            if (enabled) FlexboxLayout.SHOW_DIVIDER_MIDDLE else FlexboxLayout.SHOW_DIVIDER_NONE
+        )
     }
 
     private fun attachLibraryRow(row: LibraryRow, label: TextView) {

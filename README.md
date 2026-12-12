@@ -19,6 +19,10 @@ The page shows the time, date, and an animated battery ring. Use the bottom icon
 
 Turn on **Expand folders inline** in Slate Settings to show a folder’s apps below its name in the library. Tap its disclosure arrow again or press Back to collapse it. Search results still open a focused folder view. With the toggle off, library folders keep opening a focused folder view.
 
+## Library separators
+
+Turn on **High-contrast separators** in Slate Settings to draw lines between library rows. In Flow mode the lines sit between wrapped lines of apps. The alphabetical rail uses smaller labels with the same touch area.
+
 ## Screenshots
 
 <table align="center" width="100%">
