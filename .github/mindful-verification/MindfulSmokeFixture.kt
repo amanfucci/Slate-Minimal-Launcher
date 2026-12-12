@@ -114,9 +114,15 @@ abstract class MindfulSmokeFixture {
     }
 
     private fun selectApp(appLabel: String) {
+        val settings = UiScrollable(UiSelector().scrollable(true))
+        val searchId = "$launcherPackage:id/mindful_settings_search"
+        settings.scrollIntoView(UiSelector().resourceId(searchId))
         val search = find(By.res(launcherPackage, "mindful_settings_search"))
         search.text = appLabel
-        find(By.text(appLabel).checkable(true)).click()
+        settings.scrollIntoView(UiSelector().text(appLabel).checkable(true))
+        val match = By.text(appLabel).checkable(true)
+        find(match).click()
+        find(By.text(appLabel).checked(true))
     }
 
     protected fun findLibraryApp(label: String) = run {

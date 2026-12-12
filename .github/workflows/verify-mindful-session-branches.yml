@@ -12,10 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: Issue 23 launch delay
-            sha: fe8373dc4c9cc7f95729336d41e35d8a3b80c1a6
-          - label: Issue 22 extension
-            sha: 3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f
+          - label: Issue 24 cooldown
+            sha: 6046d5fe82b92c8bd1878367e992913a396d255c
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,8 +46,8 @@ jobs:
           }
           GRADLE
       - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
-  delays-smoke:
-    name: Android 15 launch and extension delay smoke test
+  cooldown-smoke:
+    name: Android 15 cooldown smoke test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -58,10 +56,10 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f
+          ref: 6046d5fe82b92c8bd1878367e992913a396d255c
           path: source
           persist-credentials: false
-      - run: test "$(git -C source rev-parse HEAD)" = "3438c3bc96c9f5c7ba6eeb74abc02c349d189c1f"
+      - run: test "$(git -C source rev-parse HEAD)" = "6046d5fe82b92c8bd1878367e992913a396d255c"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -103,6 +101,6 @@ jobs:
           script: |
             adb install source/app/build/outputs/apk/debug/*.apk
             adb install source/app/build/outputs/apk/androidTest/debug/*.apk
-            adb shell am instrument -w -r -e class com.slate.launcher.MindfulDelaySmokeTest com.slate.launcher.test/androidx.test.runner.AndroidJUnitRunner > smoke-result.txt
+            adb shell am instrument -w -r -e class com.slate.launcher.MindfulCooldownSmokeTest com.slate.launcher.test/androidx.test.runner.AndroidJUnitRunner > smoke-result.txt
             cat smoke-result.txt
             grep -F 'OK (1 test)' smoke-result.txt
