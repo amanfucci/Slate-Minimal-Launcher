@@ -12,12 +12,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - issue: 5
-            sha: 80c556e151362d6bc7114fe5c174184ebfe148e0
-          - issue: 7
-            sha: 65dc7b8634507456411e6c965b094194f07fcf46
-          - issue: 10
-            sha: 7c04e63c823abc35de14926864bc0f8a63f89862
+          - issue: 3
+            sha: aed01afcc7b9737d226c505594e4b0d3f1ca6617
+          - issue: 8
+            sha: 77bebc32c73a83ea4a42009c08062e1601059a25
+          - issue: 9
+            sha: b2363e4124a2b9a46b09f36616e884022a5d2b76
     steps:
       - uses: actions/checkout@v4
         with:
