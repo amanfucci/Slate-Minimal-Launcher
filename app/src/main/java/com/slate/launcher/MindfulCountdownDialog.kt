@@ -65,6 +65,14 @@ internal object MindfulCountdownDialog {
         val durationMillis = seconds * 1_000
         progress.max = durationMillis
 
+        dialog.show()
+        dialog.window?.apply {
+            val availableWidth = context.window.decorView.width.takeIf { it > 0 }
+                ?: context.resources.displayMetrics.widthPixels
+            setLayout(minOf(availableWidth - dp(24), dp(420)), ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.CENTER)
+        }
+
         val handler = Handler(Looper.getMainLooper())
         var elapsed = false
         var shownSeconds = -1
@@ -86,6 +94,7 @@ internal object MindfulCountdownDialog {
                 if (remainingMillis == 0L) {
                     elapsed = true
                     dialog.dismiss()
+                    if (!context.isFinishing && !context.isDestroyed) onElapsed() else onCancel()
                 } else {
                     handler.postDelayed(this, minOf(remainingMillis, 33))
                 }
@@ -93,16 +102,9 @@ internal object MindfulCountdownDialog {
         }
         dialog.setOnDismissListener {
             handler.removeCallbacks(tick)
-            if (elapsed && !context.isFinishing && !context.isDestroyed) onElapsed() else onCancel()
+            if (!elapsed) onCancel()
         }
-        dialog.show()
-        dialog.window?.apply {
-            val availableWidth = context.window.decorView.width.takeIf { it > 0 }
-                ?: context.resources.displayMetrics.widthPixels
-            setLayout(minOf(availableWidth - dp(24), dp(420)), ViewGroup.LayoutParams.WRAP_CONTENT)
-            setGravity(Gravity.CENTER)
-        }
-        tick.run()
+        handler.post(tick)
         return dialog
     }
 }

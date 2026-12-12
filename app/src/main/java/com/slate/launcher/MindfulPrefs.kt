@@ -28,6 +28,14 @@ internal class MindfulPrefs(context: Context) {
             ?: MindfulExpiryPolicy.ONLY_REMIND
         set(value) = store.edit().putString("expiry_policy", value.name).apply()
 
+    var launchDelayEnabled: Boolean
+        get() = store.getBoolean("launch_delay_enabled", false)
+        set(value) = store.edit().putBoolean("launch_delay_enabled", value).apply()
+
+    var launchDelaySeconds: Int
+        get() = store.getInt("launch_delay_seconds", 5).coerceIn(0, 60)
+        set(value) = store.edit().putInt("launch_delay_seconds", value.coerceIn(0, 60)).apply()
+
     fun appliesTo(target: MindfulTarget): Boolean =
         target.appKey in store.getStringSet("apps", emptySet()).orEmpty()
 

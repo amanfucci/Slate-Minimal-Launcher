@@ -113,6 +113,7 @@ class MindfulReminderActivity : AppCompatActivity() {
         }
         settings.addView(notificationSettings)
 
+        renderLaunchOptions(settings)
         renderExpiryOptions(settings)
 
         addDivider(settings)
@@ -161,6 +162,61 @@ class MindfulReminderActivity : AppCompatActivity() {
         val available = MindfulNotifier.isAvailable(this)
         permissionMessage.visibility = if (available) View.GONE else View.VISIBLE
         notificationSettings.visibility = permissionMessage.visibility
+    }
+
+    private fun renderLaunchOptions(settings: LinearLayout) {
+        lateinit var duration: MaterialButton
+        addToggle(
+            settings,
+            R.string.mindful_launch_delay,
+            mindfulPrefs.launchDelayEnabled
+        ) { enabled ->
+            mindfulPrefs.launchDelayEnabled = enabled
+            duration.visibility = if (enabled) View.VISIBLE else View.GONE
+        }
+        duration = addDelayDuration(
+            settings,
+            R.string.mindful_launch_delay_duration,
+            getSeconds = { mindfulPrefs.launchDelaySeconds },
+            setSeconds = { mindfulPrefs.launchDelaySeconds = it }
+        )
+        duration.visibility = if (mindfulPrefs.launchDelayEnabled) View.VISIBLE else View.GONE
+    }
+
+    private fun addDelayDuration(
+        settings: LinearLayout,
+        title: Int,
+        getSeconds: () -> Int,
+        setSeconds: (Int) -> Unit
+    ): MaterialButton {
+        val options = listOf(0, 3, 5, 10, 15, 30, 60)
+        fun durationLabel(seconds: Int) =
+            resources.getQuantityString(R.plurals.mindful_delay_seconds, seconds, seconds)
+
+        val button = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
+        fun updateText() {
+            button.text = getString(R.string.mindful_delay_setting_value, getString(title), durationLabel(getSeconds()))
+        }
+        button.apply {
+            minHeight = dp(48)
+            isAllCaps = false
+            setTextColor(ink)
+            strokeColor = ColorStateList.valueOf(muted)
+            updateText()
+            setOnClickListener {
+                SlateListDialog(
+                    this@MindfulReminderActivity,
+                    getString(title),
+                    options.map(::durationLabel),
+                    slatePrefs.backgroundColor
+                ) { index, _ ->
+                    setSeconds(options[index])
+                    updateText()
+                }.show()
+            }
+        }
+        settings.addView(button, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        return button
     }
 
     private fun expiryChoices(): List<Pair<MindfulExpiryPolicy, Int>> = listOf(

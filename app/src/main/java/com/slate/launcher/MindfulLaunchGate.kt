@@ -34,7 +34,12 @@ internal object MindfulLaunchGate {
             return true
         }
 
-        showDurationPicker(activity, target, launch)
+        val delaySeconds = prefs.launchDelaySeconds
+        if (prefs.launchDelayEnabled && delaySeconds > 0) {
+            showLaunchCountdown(activity, target, delaySeconds, launch)
+        } else {
+            showDurationPicker(activity, target, launch)
+        }
         return true
     }
 
@@ -69,6 +74,32 @@ internal object MindfulLaunchGate {
             .setNegativeButton(R.string.mindful_prompt_close, null)
             .show()
         trackDialog(activity, dialog)
+    }
+
+    private fun showLaunchCountdown(
+        activity: FragmentActivity,
+        target: MindfulTarget,
+        seconds: Int,
+        launch: () -> Boolean,
+    ) {
+        lateinit var countdown: Dialog
+        countdown = MindfulCountdownDialog.show(
+            activity,
+            target.displayName,
+            activity.getString(R.string.mindful_launch_confirmation),
+            seconds,
+            onElapsed = {
+                if (activeDialogs[activity] === countdown &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                ) {
+                    showDurationPicker(activity, target, launch)
+                }
+            },
+            onCancel = {
+                if (activeDialogs[activity] === countdown) activeDialogs.remove(activity)
+            },
+        )
+        trackDialog(activity, countdown)
     }
 
     private fun showDurationPicker(
