@@ -61,6 +61,7 @@ import kotlin.math.abs
 
 class AppDrawerFragment : Fragment() {
 
+    private lateinit var shortcutPager: ShortcutPagerView
     private lateinit var libraryPage: LinearLayout
     private lateinit var shortcutHome: ShortcutHomeView
     private var shortcutPage = ShortcutPage.LIBRARY
@@ -143,11 +144,9 @@ class AppDrawerFragment : Fragment() {
         inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?
     ): View {
         libraryPage = inflater.inflate(R.layout.fragment_app_drawer, container, false) as LinearLayout
-        shortcutHome = ShortcutHomeView(inflater.context).apply { visibility = View.GONE }
-        return ShortcutPagerView(inflater.context).apply {
-            addView(libraryPage, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            addView(shortcutHome, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        }
+        shortcutHome = ShortcutHomeView(inflater.context)
+        shortcutPager = ShortcutPagerView(inflater.context, shortcutHome, libraryPage)
+        return shortcutPager
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -299,9 +298,12 @@ class AppDrawerFragment : Fragment() {
             }
         )
 
-        (view as ShortcutPagerView).apply {
+        shortcutPager.apply {
             pagingEnabled = { shortcutHomeEnabled && !isSearchInUse() && !isSelecting }
-            onPageSwipe = { direction -> shortcutPage.destination(direction)?.let(::showShortcutPage) }
+            preparePage = { page ->
+                if (page == ShortcutPage.HOME) renderShortcutHome(repository.getAllApps())
+            }
+            onPageChanged = ::showShortcutPage
         }
         shortcutHome.bindActions(
             touch = ::forwardShortcutTouch,
@@ -495,6 +497,7 @@ class AppDrawerFragment : Fragment() {
         fastScrollBubble.animate().cancel()
         quickStrip?.stop()
         shortcutHome.setBatteryUpdates(false)
+        shortcutPager.setPage(shortcutPage)
     }
 
     override fun onDestroyView() {
@@ -1201,8 +1204,7 @@ class AppDrawerFragment : Fragment() {
     private fun showShortcutPage(page: ShortcutPage) {
         shortcutPage = page
         val showHome = page == ShortcutPage.HOME
-        libraryPage.visibility = if (showHome) View.GONE else View.VISIBLE
-        shortcutHome.visibility = if (showHome) View.VISIBLE else View.GONE
+        shortcutPager.setPage(page)
         if (showHome) {
             shortcutHome.setInsets(shortcutInsets)
             renderShortcutHome(repository.getAllApps())

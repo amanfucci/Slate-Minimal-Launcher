@@ -1,6 +1,8 @@
 package com.slate.launcher
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -24,5 +26,14 @@ class ShortcutPagerTest {
         assertNull(horizontalPageDirection(47f, 0f, 48))
         assertNull(horizontalPageDirection(80f, 60f, 48))
         assertNull(horizontalPageDirection(0f, 90f, 48))
+    }
+
+    @Test
+    fun pageSettlesUsingDistanceOrVelocityInTheDestinationDirection() {
+        assertTrue(shouldAdvancePage(100f, 0f, 80f, 700f))
+        assertTrue(shouldAdvancePage(35f, 900f, 80f, 700f))
+        assertFalse(shouldAdvancePage(35f, 0f, 80f, 700f))
+        assertFalse(shouldAdvancePage(100f, -900f, 80f, 700f))
+        assertFalse(shouldAdvancePage(0f, 900f, 80f, 700f))
     }
 }
