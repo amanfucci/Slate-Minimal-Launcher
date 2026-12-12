@@ -41,6 +41,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)) {
+            MindfulLaunchGate.dismiss(this)
             (supportFragmentManager.findFragmentById(R.id.fragmentContainer) as? AppDrawerFragment)
                 ?.returnToShortcutHome()
         }
@@ -48,6 +49,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (MindfulPrefs(this).active) MindfulSessions.reconcile(this)
         if (prefs.followSystemTheme) {
             val nightMode = resources.configuration.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK

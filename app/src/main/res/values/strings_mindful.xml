@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mindful_settings_summary">Choose which apps prompt for a time limit before opening.</string>
+    <string name="mindful_prompt_duration">How much time do you want to spend on %1$s now?</string>
+    <string name="mindful_prompt_minutes">%1$d min</string>
+    <string name="mindful_prompt_close">Close</string>
+    <string name="mindful_notification_title">App time is up</string>
+    <string name="mindful_notification_body">The time you set for an app in Slate has ended.</string>
+    <string name="mindful_notifications_required">Enable Slate’s reminder notifications before starting a timed session.</string>
+    <string name="mindful_notification_settings">Notification settings</string>
+    <string name="mindful_hidden_app">this app</string>
+    <string name="mindful_menu_enable">Enable in-app time reminder</string>
+    <string name="mindful_menu_disable">Disable in-app time reminder</string>
+    <string name="mindful_menu_enable_master">Turn on In-app time reminder in Settings to use this selection.</string>
+</resources>

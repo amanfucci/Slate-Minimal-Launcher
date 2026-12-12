@@ -2332,6 +2332,9 @@ class SettingsActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
 
         setupLanguage(secondary)
+        findViewById<View>(R.id.mindfulReminderSettings).setOnClickListener {
+            startActivity(Intent(this, MindfulReminderActivity::class.java))
+        }
 
         findViewById<MaterialSwitch>(R.id.switchShortcutHome).apply {
             isChecked = prefs.shortcutHomeEnabled

@@ -2240,57 +2240,51 @@ class AppDrawerFragment : Fragment() {
         return y
     }
 
-    private fun launchApp(app: AppInfo, exactActivity: Boolean = false) {
-        if (exactActivity && (app.key in prefs.hiddenApps ||
-                    (app.profile != null && !prefs.showWorkApps))) {
-            renderShortcutHome(repository.getAllApps())
-            return
+    private fun launchApp(app: AppInfo, exactActivity: Boolean = false): Boolean {
+        if (!canLaunchVisibleApp(app)) {
+            if (exactActivity) renderShortcutHome(repository.getAllApps())
+            return false
         }
+        val host = activity ?: return false
+        val target = MindfulTarget(app.key, app.displayLabel(prefs.workMarkerStyle))
+        return MindfulLaunchGate.request(host, target) { launchAppNow(app, exactActivity) }
+    }
+
+    private fun canLaunchVisibleApp(app: AppInfo): Boolean =
+        isAdded && view != null && app.key !in prefs.hiddenApps &&
+            (app.profile == null || prefs.showWorkApps)
+
+    private fun launchAppNow(app: AppInfo, exactActivity: Boolean): Boolean {
+        if (!canLaunchVisibleApp(app)) return false
+        val profile = app.profile
+        val quietBeforeDispatch = profile != null &&
+            (requireContext().getSystemService(android.os.UserManager::class.java)
+                .isQuietModeEnabled(profile.handle))
+        val started = runCatching {
+            if (profile != null) {
+                // Android owns the quiet-profile prompt and subsequent handoff.
+                requireNotNull(launcherApps()).startMainActivity(
+                    ComponentName(app.packageName, app.activityName), profile.handle, null, null,
+                )
+            } else {
+                val intent = if (exactActivity) {
+                    Intent.makeMainActivity(ComponentName(app.packageName, app.activityName))
+                } else requireContext().packageManager.getLaunchIntentForPackage(app.packageName)
+                requireNotNull(intent)
+                startActivity(intent)
+            }
+        }.isSuccess
+        if (!started) {
+            Toast.makeText(
+                requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT,
+            ).show()
+            return false
+        }
+        if (quietBeforeDispatch) return false
         prefs.incrementUsage(app.key)
-        // Optimistically clear notification highlight so it reverts immediately on return
         SlateNotificationService.clearHighlight(app.key)
         if (isSearchOpen) closeSearch()
-
-        // A work app cannot be launched by Intent: getLaunchIntentForPackage resolves in the
-        // calling user, so it would find the personal copy or nothing at all. Quiet mode needs
-        // no handling here - the system intercepts startMainActivity for a paused profile and
-        // puts up its own "turn on work apps" prompt, then replays the launch.
-        val profile = app.profile
-        if (profile != null) {
-            val launcher = launcherApps()
-            runCatching {
-                requireNotNull(launcher).startMainActivity(
-                    ComponentName(app.packageName, app.activityName),
-                    profile.handle,
-                    null,
-                    null
-                )
-            }.onFailure {
-                Toast.makeText(
-                    requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT
-                ).show()
-            }
-            return
-        }
-
-        val intent = if (exactActivity) {
-            Intent.makeMainActivity(ComponentName(app.packageName, app.activityName))
-        } else requireContext().packageManager.getLaunchIntentForPackage(app.packageName)
-        if (intent == null) {
-            Toast.makeText(
-                requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT
-            ).show()
-            return
-        }
-        // startActivity can still throw ActivityNotFoundException (app uninstalled between
-        // list-build and tap) or SecurityException (rare cross-user / work-profile edges).
-        // Match launchHiddenApp's defensive pattern so neither path crashes the launcher.
-        runCatching { startActivity(intent) }
-            .onFailure {
-                Toast.makeText(
-                    requireContext(), getString(R.string.home_app_not_installed), Toast.LENGTH_SHORT
-                ).show()
-            }
+        return true
     }
 
     /**
@@ -2311,10 +2305,14 @@ class AppDrawerFragment : Fragment() {
         CUSTOM_COLOR(R.string.menu_custom_color),
         RENAME(R.string.menu_rename),
         SELECT(R.string.menu_select),
+        ENABLE_REMINDER(R.string.mindful_menu_enable),
+        DISABLE_REMINDER(R.string.mindful_menu_disable),
     }
 
     private fun showAppMenu(app: AppInfo, anchor: View) {
         val isPinned = prefs.isPinned(app.key)
+        val reminderPrefs = MindfulPrefs(requireContext())
+        val target = MindfulTarget(app.key, app.displayLabel(prefs.workMarkerStyle))
         val containingFolder = FolderStore.folderContaining(prefs, app.key)
         // Build the menu dynamically so folder entries appear only where relevant.
         val actions = buildList {
@@ -2323,6 +2321,8 @@ class AppDrawerFragment : Fragment() {
                 add(if (app.homeShortcutKey in prefs.shortcutHomeApps) AppMenuAction.REMOVE_HOME_SHORTCUT
                     else AppMenuAction.ADD_HOME_SHORTCUT)
             }
+            add(if (reminderPrefs.appliesTo(target)) AppMenuAction.DISABLE_REMINDER
+                else AppMenuAction.ENABLE_REMINDER)
             add(AppMenuAction.APP_INFO)
             add(AppMenuAction.HIDE)
             // ACTION_DELETE carries no user, so for a work app it would silently target the
@@ -2423,6 +2423,13 @@ class AppDrawerFragment : Fragment() {
                 AppMenuAction.CUSTOM_COLOR -> showAppColorPicker(app)
                 AppMenuAction.RENAME -> showRenameDialog(app)
                 AppMenuAction.SELECT -> startSelecting(app)
+                AppMenuAction.ENABLE_REMINDER -> {
+                    reminderPrefs.setAppliesTo(target, true)
+                    if (!reminderPrefs.active) {
+                        Toast.makeText(requireContext(), R.string.mindful_menu_enable_master, Toast.LENGTH_LONG).show()
+                    }
+                }
+                AppMenuAction.DISABLE_REMINDER -> reminderPrefs.setAppliesTo(target, false)
             }
         }.show()
     }
